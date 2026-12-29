@@ -73,11 +73,8 @@ namespace DouluoDalu.Tests
                 // M4-02 切片 A1：tint_rgb / form_kit 也纳入逐字段 parity（离线兜底表与 CSV 逐行一致）
                 Assert.Equal(csv.TintRgb, emb.TintRgb);
                 Assert.Equal(csv.FormKit, emb.FormKit);
-                // M5-01 切片 1b（R13）：profile/tri_*/weakness_profile 纳入逐字段 parity
+                // M5-01 切片 1b（R13）：profile/weakness_profile 纳入逐字段 parity
                 Assert.Equal(csv.Profile, emb.Profile);
-                Assert.Equal(csv.TriSpeed, emb.TriSpeed);
-                Assert.Equal(csv.TriAtkSpd, emb.TriAtkSpd);
-                Assert.Equal(csv.TriArmor, emb.TriArmor);
                 Assert.Equal(csv.WeaknessProfile, emb.WeaknessProfile);
             }
         }
@@ -92,18 +89,12 @@ namespace DouluoDalu.Tests
                 {
                     weapon++;
                     Assert.Equal("", def.Profile);
-                    Assert.Equal("", def.TriSpeed);
-                    Assert.Equal("", def.TriAtkSpd);
-                    Assert.Equal("", def.TriArmor);
                     Assert.Equal("", def.WeaknessProfile);
                     continue;
                 }
                 beastBoss++;
                 Assert.False(string.IsNullOrEmpty(def.Profile), def.Id + " 的 profile 不应为空");
                 Assert.True(BeastProfileRules.IsKnownProfile(def.Profile), def.Id + " 的 profile '" + def.Profile + "' 未收录");
-                Assert.True(BeastProfileRules.IsKnownTri(def.TriSpeed), def.Id + " 的 tri_speed '" + def.TriSpeed + "' 非法");
-                Assert.True(BeastProfileRules.IsKnownTri(def.TriAtkSpd), def.Id + " 的 tri_atkspd '" + def.TriAtkSpd + "' 非法");
-                Assert.True(BeastProfileRules.IsKnownTri(def.TriArmor), def.Id + " 的 tri_armor '" + def.TriArmor + "' 非法");
                 Assert.True(BeastProfileRules.IsKnownWeakness(def.WeaknessProfile), def.Id + " 的 weakness_profile '" + def.WeaknessProfile + "' 未收录");
             }
             Assert.Equal(20, weapon);

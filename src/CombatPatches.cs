@@ -64,12 +64,50 @@ namespace DouluoDalu
                         float total = hit.m_damage.GetTotalDamage();
                         if (total > 0f && !string.IsNullOrEmpty(info.AffixCsv))
                         {
+                            // 词缀战斗行为统一读实时 AffixCsv（不塞 RefreshCache，dd_affix 设完即生效）。
+                            // keen 敏锐：怪物暴击 15% × 1.5。掷骰在 host（攻击者端）完成、烘进 HitData 载荷，零同步。
+                            string affixCsv = info.AffixCsv;
+                            float critMul = MonsterAffixCombatRules.CritMultiplier(affixCsv, UnityEngine.Random.value);
+                            if (critMul > 1f)
+                            {
+                                ScaleHit(hit, critMul);
+                                total = hit.m_damage.GetTotalDamage();
+                            }
                             var d = hit.m_damage;
-                            if (info.AffixCsv.Contains("flame")) d.m_fire += total * 0.15f;
-                            if (info.AffixCsv.Contains("frost")) d.m_frost += total * 0.15f;
-                            if (info.AffixCsv.Contains("thunder")) d.m_lightning += total * 0.15f;
-                            if (info.AffixCsv.Contains("poison")) d.m_poison += total * 0.15f;
+                            if (affixCsv.Contains("flame")) d.m_fire += total * 0.15f;
+                            if (affixCsv.Contains("frost")) d.m_frost += total * 0.15f;
+                            // thunder：雷电伤害加成 15% → 20%（ShockLightningBonusPct 单源，仅 thunder 命中读）
+                            if (affixCsv.Contains("thunder")) d.m_lightning += total * (MonsterAffixCombatRules.ShockLightningBonusPct(affixCsv) / 100f);
+                            if (affixCsv.Contains("poison")) d.m_poison += total * 0.15f;
                             hit.m_damage = d;
+
+                            // 状态/感电是「对玩家施加」性质：只对玩家受害者生效（怪物互殴只吃伤害加成）。
+                            if (__instance is Player)
+                            {
+                                // thunder 感电（方案 A）：踉跄倍率 ×1.5 —— 必须带 m_staggerMultiplier > 0 门，
+                                // 否则 ComputeStaggerMultiplier 会把「本无踉跄」的攻击凭空乘出 1.5（同 :153-155 玩家侧范式）。
+                                float shockMul = MonsterAffixCombatRules.ShockStaggerMultiplier(affixCsv);
+                                if (shockMul > 1f && hit.m_staggerMultiplier > 0f)
+                                {
+                                    hit.m_staggerMultiplier = CombatPipeline.ComputeStaggerMultiplier(
+                                        hit.m_staggerMultiplier, MonsterAffixCombatRules.ShockStaggerBonusPct);
+                                }
+                                // poison/flame/frost：各自独立判断，命中的每种元素各挂一次原版 SE（Poison/Burning/Frost）。
+                                // 不用 Affix.ElementOf（只返回首个命中元素）⇒ 同时带 flame+frost 的怪两种状态都能挂上。
+                                // thunder 无原版持久的雷电状态，走上面硬直+雷伤，不在此处挂 SE。
+                                // 已知边界：攻击端（host）施加，玩家闪避/弹反的减免结算在受害者端，闪避/弹反时状态仍会被挂上。
+                                if (affixCsv.Contains("poison")) CombatDamageApplier.ApplyElementStatus(__instance, "poison");
+                                if (affixCsv.Contains("flame")) CombatDamageApplier.ApplyElementStatus(__instance, "fire");
+                                if (affixCsv.Contains("frost")) CombatDamageApplier.ApplyElementStatus(__instance, "frost");
+                            }
+
+                            // leech 吸血：在暴击与元素添头都写完**之后**按最终伤害结算（含暴击/元素，攻击者端近似、
+                            // 不含受害者防御减免；怪物 owner=host，本端 SetHealth 即权威，零 RPC/零新 ZDO 键）。
+                            float leechHeal = MonsterAffixCombatRules.LifestealHeal(affixCsv, hit.GetTotalDamage(), attacker.GetMaxHealth());
+                            if (leechHeal > 0f && !attacker.IsDead())
+                            {
+                                attacker.SetHealth(Mathf.Min(attacker.GetMaxHealth(), attacker.GetHealth() + leechHeal));
+                            }
                         }
                     }
                     return;
@@ -116,9 +154,9 @@ namespace DouluoDalu
 
                     // P0-3（元素转换，尘 2026-12-08 拍板全做）：把武器伤害的一部分**从原类型搬到目标元素**（净增 0）。
                     //
-                    // 位置（命门）：放在总伤乘区之后、**一切按类型选择的乘区之前**（下面四行 Bone*Pct 元素加成、
+                    // 位置（命门）：放在总伤乘区之后、**一切按类型选择的处理之前**（下面四行 Bone*Flat 元素定值追加、
                     // 以及后面的破甲只打物理四类）。理由：转换 = 改了武器的伤害类型分布，之后所有「按类型算」的环节
-                    // 都应该把搬过去的那份当成新元素（敌方的冰抗/火抗、魂骨的元素加成、破甲不作用冰伤……）；
+                    // 都应该把搬过去的那份当成新元素（敌方的冰抗/火抗、魂骨的元素追加、破甲不作用冰伤……）；
                     // 若放到后面，就会出现「先把冰伤加成乘在原火伤上、再把冰伤搬出去」这类双重标准。
                     // 总伤不变 ⇒ 与总伤乘区的先后顺序数值上等价，放这里只为可读。
                     //
@@ -141,10 +179,11 @@ namespace DouluoDalu
                             SkillChargeTrigger.OutgoingAttack, Time.time);
                     }
 
-                    if (soulAtk.BoneFirePct > 0f) hit.m_damage.m_fire *= 1f + Mathf.Min(2f, soulAtk.BoneFirePct / 100f);
-                    if (soulAtk.BoneFrostPct > 0f) hit.m_damage.m_frost *= 1f + Mathf.Min(2f, soulAtk.BoneFrostPct / 100f);
-                    if (soulAtk.BoneLightningPct > 0f) hit.m_damage.m_lightning *= 1f + Mathf.Min(2f, soulAtk.BoneLightningPct / 100f);
-                    if (soulAtk.BonePoisonPct > 0f) hit.m_damage.m_poison *= 1f + Mathf.Min(2f, soulAtk.BonePoisonPct / 100f);
+                    // 魂骨元素词条（烈焰/寒霜/雷霆/剧毒）＝固定点数追加：直接把对应元素的定值伤害加到命中上。
+                    if (soulAtk.BoneFireFlat > 0f) hit.m_damage.m_fire += soulAtk.BoneFireFlat;
+                    if (soulAtk.BoneFrostFlat > 0f) hit.m_damage.m_frost += soulAtk.BoneFrostFlat;
+                    if (soulAtk.BoneLightningFlat > 0f) hit.m_damage.m_lightning += soulAtk.BoneLightningFlat;
+                    if (soulAtk.BonePoisonFlat > 0f) hit.m_damage.m_poison += soulAtk.BonePoisonFlat;
 
                     float critMul = DdBuffs.RollCritMultiplier(soulAtk, backstab.CritChancePct, backstab.CritDamagePct);
                     if (critMul > 1f) ScaleHit(hit, critMul);

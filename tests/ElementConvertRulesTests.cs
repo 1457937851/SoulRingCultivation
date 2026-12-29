@@ -478,15 +478,21 @@ namespace DouluoDalu.Tests
             // 技能伤害门：判定必须把 SkillHitScope.IsActive 交给 ShouldConvert（禁内联布尔、禁漏门）
             Assert.Equal(1, CountOf(combat, "ElementConvertRules.ShouldConvert(SkillHitScope.IsActive,"));
 
-            // 顺序锁：转换必须排在任何「按类型选择」的乘区之前（元素魂骨加成 / 物理四件破甲乘区）
+            // 顺序锁：转换必须排在任何「按类型选择」的处理之前（元素魂骨追加 / 物理四件破甲乘区）
             int convertAt = combat.IndexOf("ApplyElementConversion(hit", StringComparison.Ordinal);
-            int boneFireAt = combat.IndexOf("soulAtk.BoneFirePct > 0f", StringComparison.Ordinal);
+            int boneFireAt = combat.IndexOf("soulAtk.BoneFireFlat > 0f", StringComparison.Ordinal);
             int physVulnAt = combat.IndexOf("ScaleHitPhysical(hit, ArmorBreakRules.ComponentMultiplier(physVuln))",
                 StringComparison.Ordinal);
             int attackScaleAt = combat.IndexOf("ScaleHit(hit, mul);", StringComparison.Ordinal);
             Assert.True(convertAt > 0 && boneFireAt > 0 && physVulnAt > 0 && attackScaleAt > 0, "源码锚点未命中");
             Assert.True(attackScaleAt < convertAt, "转换必须在总伤乘区之后（可读性契约）");
-            Assert.True(convertAt < boneFireAt, "转换必须在元素魂骨加成之前（否则搬过去的伤害吃不到新元素加成）");
+            Assert.True(convertAt < boneFireAt, "转换必须在元素魂骨追加之前（否则转换池会连魂骨定值一起搬走一部分）");
+            // 魂骨元素词条＝固定点数追加（2026-12-29 尘拍板）：四条必须直接 += 定值，旧百分比放大公式不得回潮
+            Assert.Contains("hit.m_damage.m_fire += soulAtk.BoneFireFlat;", combat, StringComparison.Ordinal);
+            Assert.Contains("hit.m_damage.m_frost += soulAtk.BoneFrostFlat;", combat, StringComparison.Ordinal);
+            Assert.Contains("hit.m_damage.m_lightning += soulAtk.BoneLightningFlat;", combat, StringComparison.Ordinal);
+            Assert.Contains("hit.m_damage.m_poison += soulAtk.BonePoisonFlat;", combat, StringComparison.Ordinal);
+            Assert.DoesNotContain("BoneFireFlat / 100f", combat, StringComparison.Ordinal);
             Assert.True(convertAt < physVulnAt, "转换必须在破甲物理乘区之前（否则搬走的伤害还被当物理加成）");
 
             // 次数核销必须在转换之后（本发先吃转换、再扣次）

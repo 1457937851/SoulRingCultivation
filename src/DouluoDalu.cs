@@ -2553,9 +2553,9 @@ namespace DouluoDalu
         public float PhysiqueBonus;
         public float ResBlunt, ResSlash, ResPierce, ResChop, ResFire, ResFrost, ResLightning, ResPoison;
         public float BoneHpPct, BoneDmgPct;
-        // 魂骨特殊增益聚合（预留：后续按怪物/部位扩展；元素伤害暂只做显示与预留字段）
+        // 魂骨特殊增益聚合（预留：后续按怪物/部位扩展；元素伤害四条为「固定点数追加」定值，直接加到命中对应元素）
         public float BoneLifesteal, BoneResAll, BoneSpiritFlat, BoneMovePct;
-        public float BoneFirePct, BoneFrostPct, BoneLightningPct, BonePoisonPct;
+        public float BoneFireFlat, BoneFrostFlat, BoneLightningFlat, BonePoisonFlat;
         // 超限强吸（越级吸收）的溢出年份折算出的魂力上限加成：不落盘，派生自已吸环记录的年轮溢出
         // （与 AffixHpPct/BoneSpiritFlat 同族，由 RefreshAffixBonus 末尾重算；存档里只有环的年份与槽位）
         public float RingOverflowSpiritFlat;
@@ -2593,7 +2593,7 @@ namespace DouluoDalu
             BoneHpPct = SoulBone.TotalHp(list);
             BoneDmgPct = SoulBone.TotalDmg(list);
             BoneLifesteal = 0f; BoneResAll = 0f; BoneSpiritFlat = 0f; BoneMovePct = 0f;
-            BoneFirePct = 0f; BoneFrostPct = 0f; BoneLightningPct = 0f; BonePoisonPct = 0f;
+            BoneFireFlat = 0f; BoneFrostFlat = 0f; BoneLightningFlat = 0f; BonePoisonFlat = 0f;
             for (int i = 0; i < list.Count; i++)
             {
                 var b = list[i];
@@ -2610,10 +2610,10 @@ namespace DouluoDalu
                         case "resall": BoneResAll += v; break;
                         case "spirit": BoneSpiritFlat += v; break;
                         case "movespeed": BoneMovePct += v; break;
-                        case "firedmg": BoneFirePct += v; break;
-                        case "frostdmg": BoneFrostPct += v; break;
-                        case "lightningdmg": BoneLightningPct += v; break;
-                        case "poisondmg": BonePoisonPct += v; break;
+                        case "firedmg": BoneFireFlat += v; break;
+                        case "frostdmg": BoneFrostFlat += v; break;
+                        case "lightningdmg": BoneLightningFlat += v; break;
+                        case "poisondmg": BonePoisonFlat += v; break;
                     }
                 }
             }

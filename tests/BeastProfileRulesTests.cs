@@ -30,13 +30,6 @@ namespace DouluoDalu.Tests
             Assert.Equal(6, new HashSet<string>(BeastProfileRules.WeaknessValues).Count);
         }
 
-        [Fact]
-        public void TriValues_HasThreeDistinctWhitelistEntries()
-        {
-            Assert.Equal(3, BeastProfileRules.TriValues.Length);
-            Assert.Equal(3, new HashSet<string>(BeastProfileRules.TriValues).Count);
-        }
-
         [Theory]
         [InlineData("敏攻", true)]
         [InlineData("坦克", true)]
@@ -81,19 +74,6 @@ namespace DouluoDalu.Tests
         }
 
         [Theory]
-        [InlineData("高", true)]
-        [InlineData("中", true)]
-        [InlineData("低", true)]
-        [InlineData(" 中 ", true)]
-        [InlineData("", false)]
-        [InlineData("极高", false)]
-        [InlineData("敏攻", false)]
-        public void IsKnownTri_AcceptsWhitelist_RejectsOthers(string value, bool expected)
-        {
-            Assert.Equal(expected, BeastProfileRules.IsKnownTri(value));
-        }
-
-        [Theory]
         [InlineData("敏攻", "敏攻")]
         [InlineData("  敏攻  ", "敏攻")]
         [InlineData("", "")]
@@ -120,7 +100,6 @@ namespace DouluoDalu.Tests
 
             var usedProfiles = new HashSet<string>();
             var usedWeakness = new HashSet<string>();
-            var usedTri = new HashSet<string>();
             int beastLike = 0;
 
             foreach (var def in fromCsv)
@@ -128,30 +107,20 @@ namespace DouluoDalu.Tests
                 if (def.Category == "weapon")
                 {
                     Assert.Equal("", def.Profile);
-                    Assert.Equal("", def.TriSpeed);
-                    Assert.Equal("", def.TriAtkSpd);
-                    Assert.Equal("", def.TriArmor);
                     Assert.Equal("", def.WeaknessProfile);
                     continue;
                 }
                 beastLike++;
                 Assert.True(BeastProfileRules.IsKnownProfile(def.Profile), def.Id + " profile '" + def.Profile + "' 不在白名单");
-                Assert.True(BeastProfileRules.IsKnownTri(def.TriSpeed), def.Id + " tri_speed '" + def.TriSpeed + "' 非法");
-                Assert.True(BeastProfileRules.IsKnownTri(def.TriAtkSpd), def.Id + " tri_atkspd '" + def.TriAtkSpd + "' 非法");
-                Assert.True(BeastProfileRules.IsKnownTri(def.TriArmor), def.Id + " tri_armor '" + def.TriArmor + "' 非法");
                 Assert.True(BeastProfileRules.IsKnownWeakness(def.WeaknessProfile), def.Id + " weakness_profile '" + def.WeaknessProfile + "' 不在白名单");
                 usedProfiles.Add(def.Profile);
                 usedWeakness.Add(def.WeaknessProfile);
-                usedTri.Add(def.TriSpeed);
-                usedTri.Add(def.TriAtkSpd);
-                usedTri.Add(def.TriArmor);
             }
 
             Assert.Equal(36, beastLike);
             // 白名单与真实 CSV 实际取值逐字对等（防止白名单膨胀或漏值）
             Assert.True(usedProfiles.SetEquals(BeastProfileRules.ProfileValues), "profile 白名单与 CSV 实际取值不一致");
             Assert.True(usedWeakness.SetEquals(BeastProfileRules.WeaknessValues), "weakness_profile 白名单与 CSV 实际取值不一致");
-            Assert.True(usedTri.SetEquals(BeastProfileRules.TriValues), "tri_* 白名单与 CSV 实际取值不一致");
         }
     }
 }

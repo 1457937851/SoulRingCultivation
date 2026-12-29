@@ -5,7 +5,7 @@ using System.Text;
 
 namespace DouluoDalu
 {
-    /// <summary>`wuhun.csv`（V2，14 列，`|` 分隔）的一行。</summary>
+    /// <summary>`wuhun.csv`（V2，11 列，`|` 分隔）的一行。</summary>
     public sealed class WuhunRowV2
     {
         public string WuhunId = "";
@@ -19,11 +19,8 @@ namespace DouluoDalu
         // M4-02 切片 A1 新增：附体染色（#RRGGBB，仅 beast/boss 非空）与附体局部形态套件名
         public string TintRgb = "";
         public string FormKit = "";
-        // M5-01 切片 1a 新增：玩法定位剖面（profile）与三维倾向（高/中/低）与虚弱定位
+        // M5-01 切片 1a 新增：玩法定位剖面（profile）与虚弱定位
         public string Profile = "";
-        public string TriSpeed = "";
-        public string TriAtkSpd = "";
-        public string TriArmor = "";
         public string WeaknessProfile = "";
         public int Line;
     }
@@ -104,7 +101,7 @@ namespace DouluoDalu
         public static readonly IReadOnlyList<string> WuhunColumns = new[]
         {
             "wuhun_id", "wuhun_category", "wuhun_name", "alias", "two_handed", "base_panel_mult", "growth_mult",
-            "tint_rgb", "form_kit", "profile", "tri_speed", "tri_atkspd", "tri_armor", "weakness_profile"
+            "tint_rgb", "form_kit", "profile", "weakness_profile"
         };
 
         public static readonly IReadOnlyList<string> ActiveColumns = new[]
@@ -322,10 +319,7 @@ namespace DouluoDalu
                 row.TintRgb = c[7].Trim();
                 row.FormKit = c[8].Trim();
                 row.Profile = c[9].Trim();
-                row.TriSpeed = c[10].Trim();
-                row.TriAtkSpd = c[11].Trim();
-                row.TriArmor = c[12].Trim();
-                row.WeaknessProfile = c[13].Trim();
+                row.WeaknessProfile = c[10].Trim();
                 rows.Add(row);
             }
             return rows;

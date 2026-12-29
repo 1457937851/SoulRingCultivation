@@ -475,9 +475,16 @@ namespace DouluoDalu
                     }
                 }
 
-                // 非玩家：只有真正存在攻速减益时才需要改写，否则同样交还原版（怪物无加成时同样不应被钉在 1.00）
-                if (slowPct <= 0.01f) return;
-                anim.speed = CombatPipeline.ComputeAnimatorSpeed(0f, 100f, 1f, slowPct);
+                // 非玩家：攻速减益（DdAttackSlow）或词缀 swift 攻速加成（怪物攻速 ×1.2）任一存在时才改写，
+                // 否则同样交还原版（怪物无加成时同样不应被钉在 1.00）。热路径判定用无分配 Contains("swift")。
+                float monsterAtkPct = 0f;
+                var monsterInfo = character.GetComponent<DdMonsterInfo>();
+                if (monsterInfo != null && !string.IsNullOrEmpty(monsterInfo.AffixCsv) && monsterInfo.AffixCsv.Contains("swift"))
+                {
+                    monsterAtkPct = (MonsterAffixCombatRules.SwiftAtkMult - 1f) * 100f;
+                }
+                if (slowPct <= 0.01f && monsterAtkPct <= 0.01f) return;
+                anim.speed = CombatPipeline.ComputeAnimatorSpeed(monsterAtkPct, 100f, 1f, slowPct);
             }
             catch (Exception e)
             {
@@ -1470,10 +1477,18 @@ namespace DouluoDalu
             {
                 StatusRuntimeAdapter.SyncCharacterAnimatorSpeed(ch, SoulState.Local);
             }
-            else if (DdAttackSlow.IsTracked(ch))
+            else if (DdAttackSlow.IsTracked(ch) || IsSwiftMonster(ch))
             {
                 StatusRuntimeAdapter.SyncCharacterAnimatorSpeed(ch, null);
             }
+        }
+
+        // swift（迅捷）词缀怪物每固定步也要重写 Animator.speed（原版 CharacterAnimEvent 每步会把它复位）。
+        // 热路径：无分配 Contains，不调 MonsterAffixCombatRules.AttackSpeedMultiplier/FromCsv。
+        private static bool IsSwiftMonster(Character ch)
+        {
+            var info = ch.GetComponent<DdMonsterInfo>();
+            return info != null && !string.IsNullOrEmpty(info.AffixCsv) && info.AffixCsv.Contains("swift");
         }
     }
 

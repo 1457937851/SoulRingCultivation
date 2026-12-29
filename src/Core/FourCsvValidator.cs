@@ -545,25 +545,13 @@ namespace DouluoDalu
                     }
                 }
 
-                // M5-01 切片 1b：剖面五列硬校验（profile/tri_speed/tri_atkspd/tri_armor/weakness_profile）。
+                // M5-01 切片 1b：剖面两列硬校验（profile/weakness_profile）。
                 // 取值白名单唯一真源是 BeastProfileRules，与校验不分离；乱填别名/打错名一律报行号拦截。
                 if (row.Category == "weapon")
                 {
                     if (!string.IsNullOrEmpty(row.Profile))
                     {
                         Fail(report, file, row.Line, "wuhun_id '" + row.WuhunId + "' 的 profile 必须留空（剖面列仅 beast/boss 可填，实际 '" + row.Profile + "'）");
-                    }
-                    if (!string.IsNullOrEmpty(row.TriSpeed))
-                    {
-                        Fail(report, file, row.Line, "wuhun_id '" + row.WuhunId + "' 的 tri_speed 必须留空（剖面列仅 beast/boss 可填，实际 '" + row.TriSpeed + "'）");
-                    }
-                    if (!string.IsNullOrEmpty(row.TriAtkSpd))
-                    {
-                        Fail(report, file, row.Line, "wuhun_id '" + row.WuhunId + "' 的 tri_atkspd 必须留空（剖面列仅 beast/boss 可填，实际 '" + row.TriAtkSpd + "'）");
-                    }
-                    if (!string.IsNullOrEmpty(row.TriArmor))
-                    {
-                        Fail(report, file, row.Line, "wuhun_id '" + row.WuhunId + "' 的 tri_armor 必须留空（剖面列仅 beast/boss 可填，实际 '" + row.TriArmor + "'）");
                     }
                     if (!string.IsNullOrEmpty(row.WeaknessProfile))
                     {
@@ -579,30 +567,6 @@ namespace DouluoDalu
                     else if (!BeastProfileRules.IsKnownProfile(row.Profile))
                     {
                         Fail(report, file, row.Line, "wuhun_id '" + row.WuhunId + "' 的 profile '" + row.Profile + "' 未收录（合法清单见 BeastProfileRules.ProfileValues）");
-                    }
-                    if (string.IsNullOrEmpty(row.TriSpeed))
-                    {
-                        Fail(report, file, row.Line, "wuhun_id '" + row.WuhunId + "' 的 tri_speed 不能为空（beast/boss 必须填 高/中/低）");
-                    }
-                    else if (!BeastProfileRules.IsKnownTri(row.TriSpeed))
-                    {
-                        Fail(report, file, row.Line, "wuhun_id '" + row.WuhunId + "' 的 tri_speed '" + row.TriSpeed + "' 非法（必须是 高/中/低）");
-                    }
-                    if (string.IsNullOrEmpty(row.TriAtkSpd))
-                    {
-                        Fail(report, file, row.Line, "wuhun_id '" + row.WuhunId + "' 的 tri_atkspd 不能为空（beast/boss 必须填 高/中/低）");
-                    }
-                    else if (!BeastProfileRules.IsKnownTri(row.TriAtkSpd))
-                    {
-                        Fail(report, file, row.Line, "wuhun_id '" + row.WuhunId + "' 的 tri_atkspd '" + row.TriAtkSpd + "' 非法（必须是 高/中/低）");
-                    }
-                    if (string.IsNullOrEmpty(row.TriArmor))
-                    {
-                        Fail(report, file, row.Line, "wuhun_id '" + row.WuhunId + "' 的 tri_armor 不能为空（beast/boss 必须填 高/中/低）");
-                    }
-                    else if (!BeastProfileRules.IsKnownTri(row.TriArmor))
-                    {
-                        Fail(report, file, row.Line, "wuhun_id '" + row.WuhunId + "' 的 tri_armor '" + row.TriArmor + "' 非法（必须是 高/中/低）");
                     }
                     if (string.IsNullOrEmpty(row.WeaknessProfile))
                     {

@@ -94,18 +94,18 @@
 |---|---|---|
 | 壮硕 | 生命 +40% | 生命 +15%、体质 |
 | 锋利 | 伤害 +25% | 伤害 +10% |
-| 迅捷 | 移速 +20%、伤害 +10% | — |
+| 迅捷 | 移速 +20%、攻速 +20%、伤害 +10% | — |
 | 坚韧 | 生命 +20% | 体质 |
 | 狂怒 | 伤害 +15% | 伤害 +5% |
-| 剧毒 | 伤害 +5% | 毒抗 +5% |
-| 冰霜 | 伤害 +5% | 冰抗 +5% |
-| 烈焰 | 伤害 +5% | 火抗 +5% |
-| 雷电 | 伤害 +5% | 电抗 +5% |
-| 吸血 | 伤害 +5% | — |
+| 剧毒 | 伤害 +5%、命中附带中毒 | 毒抗 +5% |
+| 冰霜 | 伤害 +5%、命中附带霜寒减速 | 冰抗 +5% |
+| 烈焰 | 伤害 +5%、命中附带燃烧 | 火抗 +5% |
+| 雷电 | 伤害 +5%、命中附带踉跄 + 额外雷伤 | 电抗 +5% |
+| 吸血 | 伤害 +5%、命中回血（伤害 15%，上限最大生命 10%） | — |
 | 巨力 | 伤害 +10% | 体质 |
 | 再生 | 生命 +10% | 生命 +10%、体质 |
 | 铁壁 | 生命 +20% | 钝击抗性 +5%、体质 |
-| 敏锐 | — | — |
+| 敏锐 | 暴击 15%（×1.5） | — |
 | 沉重 | 伤害 +40%、移速 −15% | 伤害 +15% |
 | 狡诈 | 伤害 +10% | 伤害 +5% |
 | 坚甲 | 生命 +15% | 钝击抗性 +5% |
@@ -262,18 +262,18 @@ Monsters show a "year + affix" tag; higher years mean stronger monsters and bett
 |---|---|---|
 | Stout | Health +40% | Health +15%, physique |
 | Sharp | Damage +25% | Damage +10% |
-| Swift | Move speed +20%, damage +10% | — |
+| Swift | Move speed +20%, attack speed +20%, damage +10% | — |
 | Tough | Health +20% | Physique |
 | Frenzied | Damage +15% | Damage +5% |
-| Venomous | Damage +5% | Poison resistance +5% |
-| Frost | Damage +5% | Frost resistance +5% |
-| Flame | Damage +5% | Fire resistance +5% |
-| Thunder | Damage +5% | Lightning resistance +5% |
-| Leeching | Damage +5% | — |
+| Venomous | Damage +5%, applies Poison on hit | Poison resistance +5% |
+| Frost | Damage +5%, applies Frost (chill/slow) on hit | Frost resistance +5% |
+| Flame | Damage +5%, applies Burning on hit | Fire resistance +5% |
+| Thunder | Damage +5%, applies stagger + bonus lightning damage on hit | Lightning resistance +5% |
+| Leeching | Damage +5%, heals on hit (15% of damage, capped at 10% max health) | — |
 | Giant Strength | Damage +10% | Physique |
 | Regenerating | Health +10% | Health +10%, physique |
 | Iron Wall | Health +20% | Blunt resistance +5%, physique |
-| Keen | — | — |
+| Keen | Crit 15% (×1.5) | — |
 | Heavy | Damage +40%, move speed −15% | Damage +15% |
 | Cunning | Damage +10% | Damage +5% |
 | Plated | Health +15% | Blunt resistance +5% |

@@ -518,7 +518,7 @@ namespace DouluoDalu.Tests
             string[] header = lines[0].Split('|');
             int tintCol = Array.IndexOf(header, "tint_rgb");
             Assert.True(tintCol > 0, "wuhun.csv 表头缺 tint_rgb 列（列位置漂移，本锁需同步）");
-            Assert.Equal(14, header.Length);
+            Assert.Equal(11, header.Length);
 
             int vesselRows = 0;
             for (int i = 1; i < lines.Length; i++)
@@ -526,7 +526,7 @@ namespace DouluoDalu.Tests
                 string line = lines[i];
                 if (line.Length == 0) continue;
                 string[] c = line.Split('|');
-                Assert.Equal(14, c.Length);
+                Assert.Equal(11, c.Length);
                 if (c[1] != "weapon") continue;
                 vesselRows++;
 

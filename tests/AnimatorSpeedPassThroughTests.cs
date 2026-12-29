@@ -122,15 +122,21 @@ namespace DouluoDalu.Tests
         }
 
         [Fact]
-        public void SourceLock_NonPlayerBranchReturnsWhenNoAttackSlow()
+        public void SourceLock_NonPlayerBranchReturnsWhenNoAttackSlowOrSwiftBonus()
         {
             string body = SyncAnimatorSpeedBody();
 
-            int idxSlowGuard = body.IndexOf("if (slowPct <= 0.01f) return;", StringComparison.Ordinal);
-            int idxNonPlayerWrite = body.IndexOf("anim.speed = CombatPipeline.ComputeAnimatorSpeed(0f, 100f, 1f, slowPct)", StringComparison.Ordinal);
+            // 2026-12-23 词缀批（spec §3.7）：非玩家分支新增 swift 怪物攻速（+20%）。
+            // 锁的语义不变且更严：零合成值（无攻速减益 **且** 无 swift 攻速增益）仍直通交还原版；
+            // 有任一项才由 CombatPipeline.ComputeAnimatorSpeed 统一合成写入（禁止在宿主手搓乘法）。
+            int idxSwiftRead = body.IndexOf("monsterInfo.AffixCsv.Contains(\"swift\")", StringComparison.Ordinal);
+            int idxSlowGuard = body.IndexOf("if (slowPct <= 0.01f && monsterAtkPct <= 0.01f) return;", StringComparison.Ordinal);
+            int idxNonPlayerWrite = body.IndexOf("anim.speed = CombatPipeline.ComputeAnimatorSpeed(monsterAtkPct, 100f, 1f, slowPct)", StringComparison.Ordinal);
 
-            Assert.True(idxSlowGuard >= 0, "非玩家分支缺少「无攻速减益则直通」守卫（怪物无加成时也会被钉回 1.00）");
+            Assert.True(idxSwiftRead >= 0, "非玩家分支缺少 swift 攻速读取（怪物攻速 +20% 未接入）");
+            Assert.True(idxSlowGuard >= 0, "非玩家分支缺少「无攻速减益且无 swift 增益则直通」守卫（怪物无加成时也会被钉回 1.00）");
             Assert.True(idxNonPlayerWrite >= 0, "非玩家分支不再写 anim.speed，源码锁失效，需同步更新本测试");
+            Assert.True(idxSwiftRead < idxSlowGuard, "swift 攻速读取必须在直通守卫之前（否则 swift 被守卫提前 return 吞掉）");
             Assert.True(idxSlowGuard < idxNonPlayerWrite, "非玩家分支守卫必须在写 anim.speed 之前");
         }
 

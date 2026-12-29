@@ -55,7 +55,7 @@ namespace DouluoDalu.Tests
         public void Validate_RejectsW09InWuhunTable()
         {
             var data = Legal();
-            data.WuhunText = AddRow(data.WuhunText, "W09|weapon|废案剑||0|1.00|1.00|||||||");
+            data.WuhunText = AddRow(data.WuhunText, "W09|weapon|废案剑||0|1.00|1.00||||");
             AssertRejected(Run(data), "W09");
         }
 
@@ -444,7 +444,7 @@ namespace DouluoDalu.Tests
             Assert.False(FormKitCatalog.IsKnownKit("Canine"));
         }
 
-        // ---------------- M5-01 切片 1b：wuhun.csv 剖面五列（profile/tri_*/weakness_profile）硬校验 ----------------
+        // ---------------- M5-01 切片 1b：wuhun.csv 剖面两列（profile/weakness_profile）硬校验 ----------------
 
         [Fact]
         public void Validate_RejectsUnknownProfile_WithLineNumberAndWuhunId()
@@ -459,22 +459,10 @@ namespace DouluoDalu.Tests
         }
 
         [Fact]
-        public void Validate_RejectsBadTriValue_WithLineNumberAndWuhunId()
-        {
-            var data = Legal();
-            data.WuhunText = SetColumn(data.WuhunText, "S01", 10, "极");
-
-            var report = Run(data);
-            AssertRejected(report, "tri_speed");
-            AssertRejected(report, "S01");
-            AssertRejected(report, "wuhun.csv:50"); // 表头 + 20 器 + 28 兽，S01 落在第 50 行
-        }
-
-        [Fact]
         public void Validate_RejectsUnknownWeaknessProfile_WithLineNumberAndWuhunId()
         {
             var data = Legal();
-            data.WuhunText = SetColumn(data.WuhunText, "B05", 13, "未收录虚弱");
+            data.WuhunText = SetColumn(data.WuhunText, "B05", 10, "未收录虚弱");
 
             var report = Run(data);
             AssertRejected(report, "weakness_profile");
@@ -488,12 +476,8 @@ namespace DouluoDalu.Tests
             missingProfile.WuhunText = SetColumn(missingProfile.WuhunText, "B05", 9, "");
             AssertRejected(Run(missingProfile), "profile");
 
-            var missingTri = Legal();
-            missingTri.WuhunText = SetColumn(missingTri.WuhunText, "B05", 11, "");
-            AssertRejected(Run(missingTri), "tri_atkspd");
-
             var missingWeakness = Legal();
-            missingWeakness.WuhunText = SetColumn(missingWeakness.WuhunText, "B05", 13, "");
+            missingWeakness.WuhunText = SetColumn(missingWeakness.WuhunText, "B05", 10, "");
             AssertRejected(Run(missingWeakness), "weakness_profile");
         }
 
@@ -506,12 +490,8 @@ namespace DouluoDalu.Tests
             AssertRejected(profileReport, "profile");
             AssertRejected(profileReport, "W01");
 
-            var tri = Legal();
-            tri.WuhunText = SetColumn(tri.WuhunText, "W01", 10, "高");
-            AssertRejected(Run(tri), "tri_speed");
-
             var weakness = Legal();
-            weakness.WuhunText = SetColumn(weakness.WuhunText, "W01", 13, "敏攻");
+            weakness.WuhunText = SetColumn(weakness.WuhunText, "W01", 10, "敏攻");
             AssertRejected(Run(weakness), "weakness_profile");
         }
 
@@ -529,10 +509,7 @@ namespace DouluoDalu.Tests
                 if (c[1] != "beast" && c[1] != "boss") continue;
                 beastBoss.Add(c[0]);
                 Assert.True(BeastProfileRules.IsKnownProfile(c[9]), c[0] + " 的 profile '" + c[9] + "' 未收录");
-                Assert.True(BeastProfileRules.IsKnownTri(c[10]), c[0] + " 的 tri_speed '" + c[10] + "' 非法");
-                Assert.True(BeastProfileRules.IsKnownTri(c[11]), c[0] + " 的 tri_atkspd '" + c[11] + "' 非法");
-                Assert.True(BeastProfileRules.IsKnownTri(c[12]), c[0] + " 的 tri_armor '" + c[12] + "' 非法");
-                Assert.True(BeastProfileRules.IsKnownWeakness(c[13]), c[0] + " 的 weakness_profile '" + c[13] + "' 未收录");
+                Assert.True(BeastProfileRules.IsKnownWeakness(c[10]), c[0] + " 的 weakness_profile '" + c[10] + "' 未收录");
             }
             Assert.Equal(36, beastBoss.Count);
         }

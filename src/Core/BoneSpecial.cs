@@ -95,7 +95,7 @@ namespace DouluoDalu
             return id;
         }
 
-        // 面板/HUD 显示：烈焰 火伤+6% / 嗜血 吸血+3% / 灵韵 魂力+12
+        // 面板/HUD 显示：烈焰 火伤+6（元素词条＝固定点数追加，不带 %）/ 嗜血 吸血+3% / 灵韵 魂力+12
         public static string Display(string id, int year)
         {
             var d = Get(id);
@@ -109,10 +109,10 @@ namespace DouluoDalu
                 case "spirit": amount = (en ? "Spirit+" : "魂力+") + v.ToString("0"); break;
                 case "resall": amount = (en ? "All Res+" : "全抗+") + v.ToString("0") + "%"; break;
                 case "movespeed": amount = (en ? "Move+" : "移速+") + v.ToString("0") + "%"; break;
-                case "firedmg": amount = (en ? "Fire DMG+" : "火伤+") + v.ToString("0") + "%"; break;
-                case "frostdmg": amount = (en ? "Frost DMG+" : "冰伤+") + v.ToString("0") + "%"; break;
-                case "lightningdmg": amount = (en ? "Lightning DMG+" : "雷伤+") + v.ToString("0") + "%"; break;
-                case "poisondmg": amount = (en ? "Poison DMG+" : "毒伤+") + v.ToString("0") + "%"; break;
+                case "firedmg": amount = (en ? "Fire DMG+" : "火伤+") + v.ToString("0"); break;
+                case "frostdmg": amount = (en ? "Frost DMG+" : "冰伤+") + v.ToString("0"); break;
+                case "lightningdmg": amount = (en ? "Lightning DMG+" : "雷伤+") + v.ToString("0"); break;
+                case "poisondmg": amount = (en ? "Poison DMG+" : "毒伤+") + v.ToString("0"); break;
                 default: amount = "+" + v.ToString("0"); break;
             }
             return NameOf(d) + " " + amount;

@@ -16,9 +16,6 @@ namespace DouluoDalu
         public string TintRgb;      // 染色（data/wuhun.csv: tint_rgb，#RRGGBB；beast/boss = 附体染色，weapon = 真身武器光膜色；皆可留空回落默认暖沙色）
         public string FormKit;      // 附体局部形态套件（data/wuhun.csv: form_kit，仅 beast/boss 非空）
         public string Profile;      // M5-01：玩法定位剖面（data/wuhun.csv: profile，仅 beast/boss 非空）
-        public string TriSpeed;     // 三维倾向·速度（高/中/低，仅 beast/boss 非空）
-        public string TriAtkSpd;    // 三维倾向·攻速（高/中/低，仅 beast/boss 非空）
-        public string TriArmor;     // 三维倾向·护甲（高/中/低，仅 beast/boss 非空）
         public string WeaknessProfile; // 虚弱定位（敏攻/坦克/飞行/毒虫/法伤/特殊，仅 beast/boss 非空）
 
         // 兼容旧签名（7 参）：M4-02 之前的外部调用与旧测试继续可用，新列缺省为空串
@@ -27,13 +24,13 @@ namespace DouluoDalu
         {
         }
 
-        // 兼容旧签名（9 参）：M4-02 的调用方继续可用，M5 新增 5 列缺省为空串
+        // 兼容旧签名（9 参）：M4-02 的调用方继续可用，M5 新增 2 列（profile / weakness_profile）缺省为空串
         public WuhunDef(string id, string category, string name, string alias, int twoHanded, float basePanelMult, float growthMult, string tintRgb, string formKit)
-            : this(id, category, name, alias, twoHanded, basePanelMult, growthMult, tintRgb, formKit, "", "", "", "", "")
+            : this(id, category, name, alias, twoHanded, basePanelMult, growthMult, tintRgb, formKit, "", "")
         {
         }
 
-        public WuhunDef(string id, string category, string name, string alias, int twoHanded, float basePanelMult, float growthMult, string tintRgb, string formKit, string profile, string triSpeed, string triAtkSpd, string triArmor, string weaknessProfile)
+        public WuhunDef(string id, string category, string name, string alias, int twoHanded, float basePanelMult, float growthMult, string tintRgb, string formKit, string profile, string weaknessProfile)
         {
             Id = id;
             Category = category;
@@ -45,9 +42,6 @@ namespace DouluoDalu
             TintRgb = tintRgb == null ? "" : tintRgb;
             FormKit = formKit == null ? "" : formKit;
             Profile = profile == null ? "" : profile;
-            TriSpeed = triSpeed == null ? "" : triSpeed;
-            TriAtkSpd = triAtkSpd == null ? "" : triAtkSpd;
-            TriArmor = triArmor == null ? "" : triArmor;
             WeaknessProfile = weaknessProfile == null ? "" : weaknessProfile;
         }
     }
@@ -64,70 +58,70 @@ namespace DouluoDalu
         private static volatile bool s_loaded;
 
         // 内嵌兜底表（与 data/wuhun.csv 的 56 个武魂 ID、two_handed、base_panel_mult、growth_mult、
-        // tint_rgb（truebody-glow 波起器武魂也有个性色）、form_kit 及 M5-01 新增 5 列
-        // profile/tri_speed/tri_atkspd/tri_armor/weakness_profile 逐字一致）
+        // tint_rgb（truebody-glow 波起器武魂也有个性色）、form_kit 及 M5-01 2 列
+        // profile/weakness_profile 逐字一致）
         public static readonly WuhunDef[] Embedded = new WuhunDef[]
         {
-            new WuhunDef("W01", "weapon", "剑", "", 0, 1.00f, 1.00f, "#7FD4FF", "", "", "", "", "", ""),
-            new WuhunDef("W02", "weapon", "斧", "", 0, 1.00f, 1.00f, "#FF9A3D", "", "", "", "", "", ""),
-            new WuhunDef("W03", "weapon", "锤", "", 0, 1.00f, 1.00f, "#FFC94D", "", "", "", "", "", ""),
-            new WuhunDef("W04", "weapon", "长枪", "", 0, 1.00f, 1.00f, "#C0D8FF", "", "", "", "", "", ""),
-            new WuhunDef("W05", "weapon", "战戟", "", 0, 1.00f, 1.00f, "#9FB8FF", "", "", "", "", "", ""),
-            new WuhunDef("W06", "weapon", "匕首", "", 0, 1.00f, 1.00f, "#AEEFC4", "", "", "", "", "", ""),
-            new WuhunDef("W07", "weapon", "弓", "", 0, 1.00f, 1.00f, "#A8E6A1", "", "", "", "", "", ""),
-            new WuhunDef("W08", "weapon", "弩", "", 0, 1.00f, 1.00f, "#D9C07F", "", "", "", "", "", ""),
-            new WuhunDef("W10", "weapon", "法杖", "", 0, 1.00f, 1.00f, "#C79BFF", "", "", "", "", "", ""),
-            new WuhunDef("W11", "weapon", "头盔", "", 0, 1.00f, 1.00f, "#B8C4D9", "", "", "", "", "", ""),
-            new WuhunDef("W12", "weapon", "胸甲", "", 0, 1.00f, 1.00f, "#A9B8C9", "", "", "", "", "", ""),
-            new WuhunDef("W13", "weapon", "裤腿", "", 0, 1.00f, 1.00f, "#9AA9BA", "", "", "", "", "", ""),
-            new WuhunDef("W15", "weapon", "碎岩镐", "", 0, 1.00f, 1.00f, "#D98E4A", "", "", "", "", "", ""),
-            new WuhunDef("W16", "weapon", "天工锤", "", 0, 1.00f, 1.00f, "#FFD98C", "", "", "", "", "", ""),
-            new WuhunDef("W17", "weapon", "丰饶耙", "", 0, 1.00f, 1.00f, "#8FD97F", "", "", "", "", "", ""),
-            new WuhunDef("W18", "weapon", "盾", "", 0, 1.00f, 1.00f, "#7FA8FF", "", "", "", "", "", ""),
+            new WuhunDef("W01", "weapon", "剑", "", 0, 1.00f, 1.00f, "#7FD4FF", "", "", ""),
+            new WuhunDef("W02", "weapon", "斧", "", 0, 1.00f, 1.00f, "#FF9A3D", "", "", ""),
+            new WuhunDef("W03", "weapon", "锤", "", 0, 1.00f, 1.00f, "#FFC94D", "", "", ""),
+            new WuhunDef("W04", "weapon", "长枪", "", 0, 1.00f, 1.00f, "#C0D8FF", "", "", ""),
+            new WuhunDef("W05", "weapon", "战戟", "", 0, 1.00f, 1.00f, "#9FB8FF", "", "", ""),
+            new WuhunDef("W06", "weapon", "匕首", "", 0, 1.00f, 1.00f, "#AEEFC4", "", "", ""),
+            new WuhunDef("W07", "weapon", "弓", "", 0, 1.00f, 1.00f, "#A8E6A1", "", "", ""),
+            new WuhunDef("W08", "weapon", "弩", "", 0, 1.00f, 1.00f, "#D9C07F", "", "", ""),
+            new WuhunDef("W10", "weapon", "法杖", "", 0, 1.00f, 1.00f, "#C79BFF", "", "", ""),
+            new WuhunDef("W11", "weapon", "头盔", "", 0, 1.00f, 1.00f, "#B8C4D9", "", "", ""),
+            new WuhunDef("W12", "weapon", "胸甲", "", 0, 1.00f, 1.00f, "#A9B8C9", "", "", ""),
+            new WuhunDef("W13", "weapon", "裤腿", "", 0, 1.00f, 1.00f, "#9AA9BA", "", "", ""),
+            new WuhunDef("W15", "weapon", "碎岩镐", "", 0, 1.00f, 1.00f, "#D98E4A", "", "", ""),
+            new WuhunDef("W16", "weapon", "天工锤", "", 0, 1.00f, 1.00f, "#FFD98C", "", "", ""),
+            new WuhunDef("W17", "weapon", "丰饶耙", "", 0, 1.00f, 1.00f, "#8FD97F", "", "", ""),
+            new WuhunDef("W18", "weapon", "盾", "", 0, 1.00f, 1.00f, "#7FA8FF", "", "", ""),
             // ADR-0007 双手口径：base 1.35× / growth 1.25×（与 data/wuhun.csv、
             // FourCsvValidator.TwoHandedBasePanelMult / TwoHandedGrowthMult 逐字对齐）。
             // alias 与 CSV 逐字一致（含「新增，」前缀，Standards N1 补漏）。
-            new WuhunDef("W19", "weapon", "双手剑", "新增，技能池复用单手剑", 1, 1.35f, 1.25f, "#6FB8E6", "", "", "", "", "", ""),
-            new WuhunDef("W20", "weapon", "双手斧", "新增，技能池复用单手斧", 1, 1.35f, 1.25f, "#E5822B", "", "", "", "", "", ""),
-            new WuhunDef("W21", "weapon", "双手锤", "新增，技能池复用单手锤", 1, 1.35f, 1.25f, "#E0A93A", "", "", "", "", "", ""),
+            new WuhunDef("W19", "weapon", "双手剑", "新增，技能池复用单手剑", 1, 1.35f, 1.25f, "#6FB8E6", "", "", ""),
+            new WuhunDef("W20", "weapon", "双手斧", "新增，技能池复用单手斧", 1, 1.35f, 1.25f, "#E5822B", "", "", ""),
+            new WuhunDef("W21", "weapon", "双手锤", "新增，技能池复用单手锤", 1, 1.35f, 1.25f, "#E0A93A", "", "", ""),
             // 第 56 武魂：食物系器武魂，原版酒杯（Tankard）外观，零普攻/零格挡，留包即可施法
-            new WuhunDef("W22", "weapon", "灵肴鼎", "酒杯", 0, 1.00f, 1.00f, "#FFB37F", "", "", "", "", "", ""),
-            new WuhunDef("B01", "beast", "疾风狼", "", 0, 1.00f, 1.00f, "#F28C73", "canine", "敏攻", "高", "高", "低", "敏攻"),
-            new WuhunDef("B02", "beast", "大地熊", "", 0, 1.00f, 1.00f, "#F28C73", "ursine", "坦克", "低", "低", "高", "坦克"),
-            new WuhunDef("B03", "beast", "獠牙野猪", "", 0, 1.00f, 1.00f, "#F28C73", "boar", "敏攻冲锋", "高", "中", "中", "敏攻"),
-            new WuhunDef("B04", "beast", "灵鹿", "", 0, 1.00f, 1.00f, "#F28C73", "cervid", "特殊机动", "高", "低", "低", "特殊"),
-            new WuhunDef("B05", "beast", "霜龙", "", 0, 1.00f, 1.00f, "#8CD9FF", "drake_whelp", "法伤AOE", "中", "中", "中", "飞行"),
-            new WuhunDef("B06", "beast", "深海蛇", "", 0, 1.00f, 1.00f, "#80FF80", "serpent", "毒虫", "中", "中", "低", "毒虫"),
-            new WuhunDef("B07", "beast", "铁背牦牛", "", 0, 1.00f, 1.00f, "#CCB89E", "bovine", "坦克", "低", "低", "高", "坦克"),
-            new WuhunDef("B08", "beast", "山岳巨魔", "", 0, 1.00f, 1.00f, "#CCB89E", "brute_moss", "坦克", "低", "低", "高", "坦克"),
-            new WuhunDef("B09", "beast", "灰矮人", "", 0, 1.00f, 1.00f, "#F28C73", "sylvan_bark", "法伤", "中", "中", "低", "法伤"),
-            new WuhunDef("B10", "beast", "白骨", "", 0, 1.00f, 1.00f, "#F28C73", "undead_skull", "敏攻", "中", "中", "中", "敏攻"),
-            new WuhunDef("B11", "beast", "石魔哥伦", "", 0, 1.00f, 1.00f, "#CCB89E", "rock", "坦克", "低", "低", "高", "坦克"),
-            new WuhunDef("B12", "beast", "血蚊", "", 0, 1.00f, 1.00f, "#F28C73", "insect_sting", "敏攻", "高", "高", "低", "敏攻"),
-            new WuhunDef("B13", "beast", "夜蝠", "", 0, 1.00f, 1.00f, "#F28C73", "winged_bat", "特殊飞行", "高", "中", "低", "飞行"),
-            new WuhunDef("B14", "beast", "怨灵", "", 0, 1.00f, 1.00f, "#8CD9FF", "spectral", "法伤", "中", "中", "低", "法伤"),
-            new WuhunDef("B15", "beast", "剧毒史莱姆", "", 0, 1.00f, 1.00f, "#80FF80", "ooze", "毒虫", "低", "低", "中", "毒虫"),
-            new WuhunDef("B16", "beast", "邪蛛探索者", "", 0, 1.00f, 1.00f, "#F28C73", "insect_arachnid", "敏攻穿刺", "高", "高", "低", "敏攻"),
-            new WuhunDef("B17", "beast", "冰霜巨魔", "", 0, 1.00f, 1.00f, "#8CD9FF", "brute_frost", "坦克", "低", "低", "高", "坦克"),
-            new WuhunDef("B18", "beast", "芬里", "Fenring", 0, 1.00f, 1.00f, "#F28C73", "canine_mane", "敏攻", "高", "高", "低", "敏攻"),
-            new WuhunDef("B19", "beast", "灰烬刚鬣", "Asksvin", 0, 1.00f, 1.00f, "#FF8C40", "boar_ash", "火冲锋", "高", "中", "中", "敏攻"),
-            new WuhunDef("B20", "beast", "壁虱后", "Gjall", 0, 1.00f, 1.00f, "#80FF80", "insect_queen", "坦克", "低", "低", "中", "毒虫"),
-            new WuhunDef("B21", "beast", "壁虱幼虫", "Tick", 0, 1.00f, 1.00f, "#F28C73", "insect_small", "毒虫", "中", "高", "低", "毒虫"),
-            new WuhunDef("B22", "beast", "矮人", "Dverger", 0, 1.00f, 1.00f, "#F28C73", "dvergr", "法伤", "中", "中", "中", "法伤"),
-            new WuhunDef("B23", "beast", "骨骺蛟龙", "BonemawSerpent", 0, 1.00f, 1.00f, "#80FF80", "serpent_bone", "毒虫", "中", "中", "中", "毒虫"),
-            new WuhunDef("B24", "beast", "厄妖", "Elaking", 0, 1.00f, 1.00f, "#8CD9FF", "brute_frost_elaking", "坦克", "低", "低", "高", "坦克"),
-            new WuhunDef("B25", "beast", "恶骨", "Unbjorn", 0, 1.00f, 1.00f, "#FF8C40", "ursine_undead", "坦克", "中", "低", "高", "坦克"),
-            new WuhunDef("B26", "beast", "灰烬之鹫", "Volture", 0, 1.00f, 1.00f, "#FF8C40", "avian", "特殊飞行", "高", "中", "低", "飞行"),
-            new WuhunDef("B27", "beast", "灰巨人", "Barka", 0, 1.00f, 1.00f, "#CCB89E", "rock_bark", "坦克", "低", "低", "高", "坦克"),
-            new WuhunDef("B28", "beast", "灰烬僵尸", "Charred", 0, 1.00f, 1.00f, "#FF8C40", "undead_charred", "坦克", "中", "低", "高", "坦克"),
-            new WuhunDef("S01", "boss", "赤血灵鹿", "Eikthyr", 0, 1.00f, 1.00f, "#FF5952", "boss_stag", "Boss敏攻", "高", "高", "中", "敏攻"),
-            new WuhunDef("S02", "boss", "古树长老", "The Elder", 0, 1.00f, 1.00f, "#8CD973", "boss_tree", "Boss坦克", "低", "低", "高", "坦克"),
-            new WuhunDef("S03", "boss", "邪骨恶灵", "Bonemass", 0, 1.00f, 1.00f, "#73F28C", "boss_ooze", "Boss坦克", "低", "低", "高", "坦克"),
-            new WuhunDef("S04", "boss", "冰霜龙母", "Moder", 0, 1.00f, 1.00f, "#99D9FF", "boss_drake_frost", "Boss飞行", "中", "中", "中", "飞行"),
-            new WuhunDef("S05", "boss", "亚格鲁斯", "Yagluth", 0, 1.00f, 1.00f, "#FF9933", "boss_king", "Boss法伤", "中", "中", "中", "法伤"),
-            new WuhunDef("S06", "boss", "蜂后", "SeekerQueen", 0, 1.00f, 1.00f, "#8CFFD9", "boss_queen", "Boss敏攻穿刺", "中", "中", "中", "敏攻"),
-            new WuhunDef("S07", "boss", "青焰龙王", "Fader", 0, 1.00f, 1.00f, "#73BFFF", "boss_drake_fire", "Boss法伤", "中", "中", "中", "法伤"),
-            new WuhunDef("S08", "boss", "冰霜之王", "Jotnar", 0, 1.00f, 1.00f, "#D9EBFF", "boss_jotun", "Boss坦克", "低", "低", "高", "坦克"),
+            new WuhunDef("W22", "weapon", "灵肴鼎", "酒杯", 0, 1.00f, 1.00f, "#FFB37F", "", "", ""),
+            new WuhunDef("B01", "beast", "疾风狼", "", 0, 1.00f, 1.00f, "#F28C73", "canine", "敏攻", "敏攻"),
+            new WuhunDef("B02", "beast", "大地熊", "", 0, 1.00f, 1.00f, "#F28C73", "ursine", "坦克", "坦克"),
+            new WuhunDef("B03", "beast", "獠牙野猪", "", 0, 1.00f, 1.00f, "#F28C73", "boar", "敏攻冲锋", "敏攻"),
+            new WuhunDef("B04", "beast", "灵鹿", "", 0, 1.00f, 1.00f, "#F28C73", "cervid", "特殊机动", "特殊"),
+            new WuhunDef("B05", "beast", "霜龙", "", 0, 1.00f, 1.00f, "#8CD9FF", "drake_whelp", "法伤AOE", "飞行"),
+            new WuhunDef("B06", "beast", "深海蛇", "", 0, 1.00f, 1.00f, "#80FF80", "serpent", "毒虫", "毒虫"),
+            new WuhunDef("B07", "beast", "铁背牦牛", "", 0, 1.00f, 1.00f, "#CCB89E", "bovine", "坦克", "坦克"),
+            new WuhunDef("B08", "beast", "山岳巨魔", "", 0, 1.00f, 1.00f, "#CCB89E", "brute_moss", "坦克", "坦克"),
+            new WuhunDef("B09", "beast", "灰矮人", "", 0, 1.00f, 1.00f, "#F28C73", "sylvan_bark", "法伤", "法伤"),
+            new WuhunDef("B10", "beast", "白骨", "", 0, 1.00f, 1.00f, "#F28C73", "undead_skull", "敏攻", "敏攻"),
+            new WuhunDef("B11", "beast", "石魔哥伦", "", 0, 1.00f, 1.00f, "#CCB89E", "rock", "坦克", "坦克"),
+            new WuhunDef("B12", "beast", "血蚊", "", 0, 1.00f, 1.00f, "#F28C73", "insect_sting", "敏攻", "敏攻"),
+            new WuhunDef("B13", "beast", "夜蝠", "", 0, 1.00f, 1.00f, "#F28C73", "winged_bat", "特殊飞行", "飞行"),
+            new WuhunDef("B14", "beast", "怨灵", "", 0, 1.00f, 1.00f, "#8CD9FF", "spectral", "法伤", "法伤"),
+            new WuhunDef("B15", "beast", "剧毒史莱姆", "", 0, 1.00f, 1.00f, "#80FF80", "ooze", "毒虫", "毒虫"),
+            new WuhunDef("B16", "beast", "邪蛛探索者", "", 0, 1.00f, 1.00f, "#F28C73", "insect_arachnid", "敏攻穿刺", "敏攻"),
+            new WuhunDef("B17", "beast", "冰霜巨魔", "", 0, 1.00f, 1.00f, "#8CD9FF", "brute_frost", "坦克", "坦克"),
+            new WuhunDef("B18", "beast", "芬里", "Fenring", 0, 1.00f, 1.00f, "#F28C73", "canine_mane", "敏攻", "敏攻"),
+            new WuhunDef("B19", "beast", "灰烬刚鬣", "Asksvin", 0, 1.00f, 1.00f, "#FF8C40", "boar_ash", "火冲锋", "敏攻"),
+            new WuhunDef("B20", "beast", "壁虱后", "Gjall", 0, 1.00f, 1.00f, "#80FF80", "insect_queen", "坦克", "毒虫"),
+            new WuhunDef("B21", "beast", "壁虱幼虫", "Tick", 0, 1.00f, 1.00f, "#F28C73", "insect_small", "毒虫", "毒虫"),
+            new WuhunDef("B22", "beast", "矮人", "Dverger", 0, 1.00f, 1.00f, "#F28C73", "dvergr", "法伤", "法伤"),
+            new WuhunDef("B23", "beast", "骨骺蛟龙", "BonemawSerpent", 0, 1.00f, 1.00f, "#80FF80", "serpent_bone", "毒虫", "毒虫"),
+            new WuhunDef("B24", "beast", "厄妖", "Elaking", 0, 1.00f, 1.00f, "#8CD9FF", "brute_frost_elaking", "坦克", "坦克"),
+            new WuhunDef("B25", "beast", "恶骨", "Unbjorn", 0, 1.00f, 1.00f, "#FF8C40", "ursine_undead", "坦克", "坦克"),
+            new WuhunDef("B26", "beast", "灰烬之鹫", "Volture", 0, 1.00f, 1.00f, "#FF8C40", "avian", "特殊飞行", "飞行"),
+            new WuhunDef("B27", "beast", "灰巨人", "Barka", 0, 1.00f, 1.00f, "#CCB89E", "rock_bark", "坦克", "坦克"),
+            new WuhunDef("B28", "beast", "灰烬僵尸", "Charred", 0, 1.00f, 1.00f, "#FF8C40", "undead_charred", "坦克", "坦克"),
+            new WuhunDef("S01", "boss", "赤血灵鹿", "Eikthyr", 0, 1.00f, 1.00f, "#FF5952", "boss_stag", "Boss敏攻", "敏攻"),
+            new WuhunDef("S02", "boss", "古树长老", "The Elder", 0, 1.00f, 1.00f, "#8CD973", "boss_tree", "Boss坦克", "坦克"),
+            new WuhunDef("S03", "boss", "邪骨恶灵", "Bonemass", 0, 1.00f, 1.00f, "#73F28C", "boss_ooze", "Boss坦克", "坦克"),
+            new WuhunDef("S04", "boss", "冰霜龙母", "Moder", 0, 1.00f, 1.00f, "#99D9FF", "boss_drake_frost", "Boss飞行", "飞行"),
+            new WuhunDef("S05", "boss", "亚格鲁斯", "Yagluth", 0, 1.00f, 1.00f, "#FF9933", "boss_king", "Boss法伤", "法伤"),
+            new WuhunDef("S06", "boss", "蜂后", "SeekerQueen", 0, 1.00f, 1.00f, "#8CFFD9", "boss_queen", "Boss敏攻穿刺", "敏攻"),
+            new WuhunDef("S07", "boss", "青焰龙王", "Fader", 0, 1.00f, 1.00f, "#73BFFF", "boss_drake_fire", "Boss法伤", "法伤"),
+            new WuhunDef("S08", "boss", "冰霜之王", "Jotnar", 0, 1.00f, 1.00f, "#D9EBFF", "boss_jotun", "Boss坦克", "坦克"),
         };
 
         static partial void LoadFromHostCsv();
@@ -168,13 +162,10 @@ namespace DouluoDalu
                 // M4-02 切片 A1：9 列新表的 tint_rgb / form_kit；旧 7 列输入容错为空串（不炸不静默失败）
                 string tintRgb = parts.Length > 7 ? parts[7].Trim() : "";
                 string formKit = parts.Length > 8 ? parts[8].Trim() : "";
-                // M5-01 切片 1a：14 列新表的 profile/tri_*/weakness_profile；旧 9/7 列输入容错为空串
+                // M5-01 切片 1a：11 列新表的 profile/weakness_profile；旧 9/7 列输入容错为空串
                 string profile = parts.Length > 9 ? parts[9].Trim() : "";
-                string triSpeed = parts.Length > 10 ? parts[10].Trim() : "";
-                string triAtkSpd = parts.Length > 11 ? parts[11].Trim() : "";
-                string triArmor = parts.Length > 12 ? parts[12].Trim() : "";
-                string weaknessProfile = parts.Length > 13 ? parts[13].Trim() : "";
-                loaded.Add(new WuhunDef(parts[0].Trim(), parts[1].Trim(), parts[2].Trim(), parts[3].Trim(), th, baseMult, growMult, tintRgb, formKit, profile, triSpeed, triAtkSpd, triArmor, weaknessProfile));
+                string weaknessProfile = parts.Length > 10 ? parts[10].Trim() : "";
+                loaded.Add(new WuhunDef(parts[0].Trim(), parts[1].Trim(), parts[2].Trim(), parts[3].Trim(), th, baseMult, growMult, tintRgb, formKit, profile, weaknessProfile));
             }
             return loaded;
         }

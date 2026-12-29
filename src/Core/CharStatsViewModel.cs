@@ -116,10 +116,10 @@ namespace DouluoDalu
         public float LifestealPct;
         public float StaggerPct;
         public float KnockbackPct;
-        public float BoneFirePct;
-        public float BoneFrostPct;
-        public float BoneLightningPct;
-        public float BonePoisonPct;
+        public float BoneFireFlat;
+        public float BoneFrostFlat;
+        public float BoneLightningFlat;
+        public float BonePoisonFlat;
 
         // 防御 / 抗性 / 机动 / 杂项
         public float BodyArmor;
@@ -367,8 +367,8 @@ namespace DouluoDalu
             vm.ResistSectionTitle = L.T("char_sec_resist");
             vm.ResistCards = resistCards;
 
-            float boneElemSum = CleanFinite(src.BoneFirePct) + CleanFinite(src.BoneFrostPct)
-                + CleanFinite(src.BoneLightningPct) + CleanFinite(src.BonePoisonPct);
+            float boneElemSum = CleanFinite(src.BoneFireFlat) + CleanFinite(src.BoneFrostFlat)
+                + CleanFinite(src.BoneLightningFlat) + CleanFinite(src.BonePoisonFlat);
 
             // 1) 伤害明细
             vm.DamageDetails = new List<CharStatDetailItem>
@@ -413,12 +413,12 @@ namespace DouluoDalu
                 Detail(en ? "Knockback Bonus" : "击退加成",
                     SignedPct(knockbackPct, "0.#"),
                     en ? "Hit push force" : "打击击退力度倍率"),
-                Detail(en ? "Bone Elemental Damage" : "魂骨元素增伤",
-                    SignedPct(boneElemSum, "0.#"),
-                    (en ? "F+" : "火+") + Num(CleanFinite(src.BoneFirePct), "0.#") + "% "
-                    + (en ? "C+" : "冰+") + Num(CleanFinite(src.BoneFrostPct), "0.#") + "% "
-                    + (en ? "L+" : "雷+") + Num(CleanFinite(src.BoneLightningPct), "0.#") + "% "
-                    + (en ? "P+" : "毒+") + Num(CleanFinite(src.BonePoisonPct), "0.#") + "%"),
+                Detail(en ? "Bone Elemental Flat Damage" : "魂骨元素追加伤害",
+                    SignedFlat(boneElemSum, "0.#"),
+                    (en ? "F+" : "火+") + Num(CleanFinite(src.BoneFireFlat), "0.#") + " "
+                    + (en ? "C+" : "冰+") + Num(CleanFinite(src.BoneFrostFlat), "0.#") + " "
+                    + (en ? "L+" : "雷+") + Num(CleanFinite(src.BoneLightningFlat), "0.#") + " "
+                    + (en ? "P+" : "毒+") + Num(CleanFinite(src.BonePoisonFlat), "0.#")),
             };
 
             // 2) 防御明细
@@ -619,6 +619,14 @@ namespace DouluoDalu
             if (Math.Abs(clean) < 0.0001f) clean = 0f;
             string prefix = clean >= 0f ? "+" : "";
             return prefix + clean.ToString(format, CultureInfo.InvariantCulture) + "%";
+        }
+
+        private static string SignedFlat(float v, string format)
+        {
+            float clean = CleanFinite(v);
+            if (Math.Abs(clean) < 0.0001f) clean = 0f;
+            string prefix = clean >= 0f ? "+" : "";
+            return prefix + clean.ToString(format, CultureInfo.InvariantCulture);
         }
     }
 }

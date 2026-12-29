@@ -1,5 +1,58 @@
 # Changelog
 
+## 1.10.0
+
+**2026-12-29 怪物词缀 6 条缺失效果实装（敏锐 15% 暴击×1.5／吸血 命中回血 15% 上限最大生命 10%／剧毒 命中挂原版 Poison／烈焰 挂 Burning／冰霜 挂 Frost／雷电 踉跄×1.5＋雷伤 15%→20%／迅捷 怪物攻速+20%；多元素怪各元素独立挂状态）＋ 删 `wuhun.csv` 写了没实装的 `tri_speed`/`tri_atkspd`/`tri_armor` 三列（数据面改动）＋ 魂骨元素词条改固定点数追加（烈焰/寒霜/雷霆/剧毒由「放大已有元素伤害 ×1.06」改为直接追加定值元素伤害，0 年+6、5 万年封顶+12，字段 BoneFirePct→BoneFireFlat 等，显示「火伤+6%」→「火伤+6」）——必须整包换新，禁止新老混连。**
+
+- **随包内置技能库 `Data/skill_baseline_v4.json` = 1562 条**（578 主动 + 984 被动；本版内置库文件**逐字节未改**，md5 仍 `8da4e6d113695cf96b633d61cfabaa26`）。**但四表之一 `wuhun.csv` 删了三列（14 列 → 11 列，md5 新 `f4978520169fdd988985970b8d7177e8`）⇒ 四表 SHA 锚与进房指纹已变**（四表 SHA 锚 `db372574c503568784e394f1a7a08cefe87612cae4c90d294cdaea71f4cf8c47` → `1d124b008c498dd239f8f243b501c2b42b977b3feb56f6fdd235597557c1ec0f`；进房指纹 `e696262e1634088a209a194ebfed417336d7bb846fea6d9533f704efd9fa4886` → `8bb75565c84e5fc7aa2921c7e04f2e8991829bb3f0b7d9734993d297f3d7203c`）。本版其余两张 CSV（active/passive）与表现表（skill_presentation）逐字节未改。
+
+### ⚠ 换包与必读说明（先看这一节）
+
+- **必须整包换新（旧 1.9.0 及更早包会被握手拒绝）**：本版版本号 1.9.0 → **1.10.0**。换包边界三类实测：①**进房指纹已变**（指纹输入＝四表＋内置库共 5 份，`wuhun.csv` 删三列字节变了，独立重算 `e696262e…` → **`8bb75565…`**；四表 SHA 锚 `db372574…` → **`1d124b008…`**）；②**无新增 RPC**（`CoopSyncManager.cs` 注册数仍 **39**＝38 泛型 + 1 非泛型 `DdCleanseAlly`，本版零 RPC 改动）；③**随包资源未变**（`Data/Sounds/` 40 个 wav、图标 71 张、法阵素材 15 张均未动）。但本版数据面（`wuhun.csv`）变了 ⇒ 所有玩家必须整包同版本替换（先删旧 `BepInEx\plugins\DouluoDalu` 整目录再放新包，**严禁新老混连**；旧包会被拒入——本版混连互拒的原因就是版本号 + 数据指纹两侧都不同）。
+- **无新增 cfg 键、迁移版本不变**：本版零 cfg 改动（词缀战斗、wuhun 删列、魂骨元素定值全是代码/数据改动），cfg 默认值迁移版本仍 **v12**；Bind 行仍 **201**（147 Rule + 54 Local）；Localization 键仍 **560**；`dd_*` 命令仍 **165**（68 只读 + 97 管理）。
+- **老存档/老角色不受影响**：本版无存档结构/世界存储格式改动；内置库与 active/passive/表现三表逐字节未改，已学技能/魂环/魂骨全保留。**唯一数值感受变化**：魂骨元素词条从「放大已有元素伤害 ×1.06~×1.12」改成「直接追加定值元素伤害 +6~+12」——这是代码层聚合口径变化（存档里只存词缀 id + 年份，`BoneSpecial.Value` 实时重算），老角色的已吸魂骨自动按新口径生效，无需任何操作（对「原本没有对应元素伤害」的玩家是纯加强；对「原本有大量元素伤害」的玩家，高年份下的元素总伤可能略降，但换来「无元素底子的物理系也能吃到元素伤害」的确定性收益）。
+
+### 一、怪物词缀 6 条缺失效果实装（keen / leech / poison / flame / frost / thunder / swift）
+
+- **敏锐 keen**：怪物攻击 **15% 概率暴击 ×1.5**。暴击掷骰在攻击者端（host）完成，结果直接烘进 `RPC_Damage` 载荷 ⇒ 玩家端收到的是已放大伤害，零同步。
+- **吸血 leech**：命中**回血 = 造成伤害 × 15%**，**单次上限 = 怪物最大生命 × 10%**。在暴击与元素添头都写完之后读 `GetTotalDamage()`，确保回血基数含暴击与元素；攻击者端结算（格挡/闪避时怪物仍按未减免值回血，属「攻击端结算」固有近似，尘已接受）。
+- **剧毒 poison / 烈焰 flame / 冰霜 frost**：命中玩家时挂**原版** `Poison`（约 3.2 秒）/ `Burning`（5 秒）/ `Frost`（约 0.6 秒）状态（复用 `CombatDamageApplier.ApplyElementStatus`，零新建 SE；原版 SE 自带图标/提示/跨端同步路径）。
+- **雷电 thunder**：命中**踉跄倍率 ×1.5**（只放大已有踉跄，带 `>0` 门，不凭空造踉跄）+ **雷电伤害 15% → 20%**（额外 +5% 雷伤，与其它三元素做微弱差异化）。零新 SE/零新 RPC，硬直倍率随 HitData 走。
+- **迅捷 swift**：怪物**攻速 +20%**（动画速度 ×1.2，落点 `StatusRuntimeAdapter.SyncCharacterAnimatorSpeed` 非玩家分支 + 每帧重写追踪，防原版每固定步复位抹掉）。
+- **多元素怪各元素独立挂状态**：poison/flame/frost 三元素词缀不再「只挂首个」，各元素独立判定、独立挂状态。
+- 触发对象口径：keen 暴击/leech 吸血作用于怪物一切命中（不分受害者）；poison/flame/frost/thunder 只对 `__instance is Player`（怪物对玩家）施加，怪物互殴/驯养生物互殴只吃伤害加成不吃状态。
+
+### 二、删 `wuhun.csv` 三列（tri_speed / tri_atkspd / tri_armor）
+
+- 三个「三维倾向」列每个兽/Boss 武魂都填了「高/中/低」、`FourCsvValidator` 强制非空+白名单校验，但**运行期零消费点**（不参与任何速度/攻速/护甲数值）——尘拍板删除（写了没实装）。
+- `data/wuhun.csv` **14 列 → 11 列**（删 `tri_speed`/`tri_atkspd`/`tri_armor`，表头 `wuhun_id|wuhun_category|wuhun_name|alias|two_handed|base_panel_mult|growth_mult|tint_rgb|form_kit|profile|weakness_profile`），md5 新 `f4978520169fdd988985970b8d7177e8`。
+- **数据面改动 ⇒ 四表 SHA 锚 + 进房指纹已变**（见换包说明）；`active_skill_defs.csv`/`passive_skill_defs.csv`/`skill_presentation.csv` 逐字节未改。
+
+### 三、魂骨元素词条改固定点数追加（BoneFirePct → BoneFireFlat）
+
+- **改口径**：烈焰/寒霜/雷霆/剧毒魂骨不再是「放大已有元素伤害 ×1.06（随年份最多 ×2 到 ×1.12）」，改为**直接追加定值元素伤害**——把 `BoneSpecial.Value(def, year)` 的定值直接 `+=` 到命中对应元素分量（`BoneFireFlat`/`BoneFrostFlat`/`BoneLightningFlat`/`BonePoisonFlat`）。
+- **数值**：0 年 **+6**，5 万年封顶 **+12**（`BoneSpecial.Value`：`1 + clamp(year,0,50000)/50000`，基础值 6，5 万年起统一 2.0 倍封顶）。
+- **字段改名**：`BoneFirePct`→`BoneFireFlat` 等（`DouluoDalu.RefreshBoneBonus` 聚合与 `CombatPatches` 消费点同步）；显示文案「火伤+6%」→「火伤+6」（元素词条＝固定点数，不带 %）。
+- **为什么改**：原「只做乘法放大、不追加/不转换」——玩家若没有火焰伤害来源（绝大多数物理武器/技能），「火伤+6%」实际**零收益**；改定值追加后无元素底子也能吃到元素伤害。
+
+### 四、已知边界（如实登记）
+
+- **元素状态闪避/弹反时仍会挂上**：`ApplyElementStatus` 在 `Character.Damage` 前缀（攻击端/host）执行，此时受害者端闪避（dodge 无敌）/弹反（parry 全免）尚未结算 ⇒ 玩家即便闪避/完美弹反了这次攻击，poison/flame/frost 状态仍会挂上（与 leech「攻击端结算」同源的固有代价，先接受并登记；若日后要改，落点需搬到受害者端 `PatchCombatVictimDefense`）。
+- **swift 攻速专用服务器不生效**：`PatchCharacterAnimEventSpeed.Postfix` 第一道门在专用服务器（无本地玩家）且无减速时整体早退 ⇒ swift 攻速在专用服务器上不生效；单机/好友 listen-server 主机不受影响（本批主场景）。若要支持专用服务器需加全局活跃标志（本批不做）。
+- **原版 SE 怪物→玩家方向双客户端同步待验**：`ApplyElementStatus` 此前只在 player→怪物（技能伤害）方向用过，本批首次用于怪物→玩家（host 端对非 owner 玩家挂 SE）；原版 SE 是 ObjectDB 全端注册的 vanilla 资产、理论上 `AddStatusEffect(hash)` 经原版 RPC 同步到玩家 owner，但 mod 从未在此方向实测 ⇒ 列为双客户端待验项（若验证失败再升级自建 SE + RPC/ZDO 键兜底）。
+
+### 五、数据面与联机边界
+
+- **内置库零改动**：`skill_baseline_v4.json` md5 仍 `8da4e6d113695cf96b633d61cfabaa26`，仍 **1562 条**（578 主动 + 984 被动）。
+- **四表之一改动**：`wuhun.csv` 14→11 列（删 tri 三列）；`active_skill_defs.csv`/`passive_skill_defs.csv`/`skill_presentation.csv` 逐字节未改。四表 SHA 锚 `db372574…` → **`1d124b008c498dd239f8f243b501c2b42b977b3feb56f6fdd235597557c1ec0f`**；进房指纹 `e696262e…` → **`8bb75565c84e5fc7aa2921c7e04f2e8991829bb3f0b7d9734993d297f3d7203c`**（按 `HandshakeValidator.ComputeCoreDataFingerprint` 独立重算）。
+- **不变项**：RPC 注册数仍 **39**（38 泛型 + 1 非泛型）；cfg 迁移版本仍 **v12**；无新增 cfg 键；Localization 键仍 **560**；`dd_*` 命令仍 **165**（68 只读 + 97 管理）；音效 wav 40 / 图标 71 / 法阵素材 15 未动；世界存档/角色存档结构不变。
+
+### 六、老/新包差异（老包 1.9.0 → 新包 1.10.0，联机必读）
+
+- **新包**：①怪物词缀 6 条缺失效果实装（keen 暴击/leech 吸血/poison·flame·frost 原版状态/thunder 踉跄+雷伤/swift 攻速，多元素独立挂状态）；②`wuhun.csv` 删 tri_speed/tri_atkspd/tri_armor 三列（14→11 列）；③魂骨元素词条改固定点数追加（BoneFirePct→BoneFireFlat，「火伤+6%」→「火伤+6」）。
+- **老包（1.9.0）**：以上全部没有——词缀 keen/leech/poison/flame/frost/thunder/swift 仍无战斗行为（只有数值加成），`wuhun.csv` 仍 14 列带 tri 三列，魂骨元素词条仍「放大已有元素伤害 ×1.06」。
+- **共同不变**：内置库仍 1562 条（md5 不变）、active/passive/表现三表逐字节相同；RPC 仍 39；cfg 迁移版本仍 v12；Localization 仍 560、命令仍 165；音效 wav 40 / 图标 71 / 法阵素材 15 未动；世界存档/角色存档结构不变。**握手互拒的原因是版本号 + 数据指纹两侧都不同**（1.9.0 与 1.10.0 不能同房）。
+
 ## 1.9.0
 
 **2026-12-28 技能审核队列（普通玩家投稿进待审、未经审核绝不入池）＋ 服主管理面板第 4 页签「审核」＋ 审核通过勾选「设置为全服共享」定归属 ＋ 工坊保存按钮按身份分叉与「我的投稿」状态可见 ＋ cfg「允许玩家创造」改名「服主审查」并语义翻转（默认 true＝审查开启、老值取反自动迁移）＋ 新增审核 RPC `DdSkillRegistryAudit` ＋ ForgePermission 拆 CanSubmit/CanCreate 两级权限——必须整包换新，禁止新老混连。**

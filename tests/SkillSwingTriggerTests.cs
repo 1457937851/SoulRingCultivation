@@ -420,7 +420,8 @@ namespace DouluoDalu.Tests
         [Fact]
         public void DataRedlines_AndFingerprint_Unchanged()
         {
-            AssertMd5("data/wuhun.csv", "222c90b8a9c88fdb0871f0bd77d98924");
+            // [规格同步 · 2026-12-29 wuhun.csv 删三列] 用户拍板删除写了但没实装的 tri_speed/tri_atkspd/tri_armor（14 列 → 11 列）
+            AssertMd5("data/wuhun.csv", "f4978520169fdd988985970b8d7177e8");
             AssertMd5("data/active_skill_defs.csv", "4039f8f5a08e284b00e1c58e97a20c6d");
             AssertMd5("data/passive_skill_defs.csv", "204b94b46ac7ef1d9cc6a97e71d48f16");
             // [规格同步 · 2026-12-22 预设按形状重配] 全主动 vfx_preset 重配 ⇒ 5c8e8faf… → eada3ecc…（被动 504 行未动）。
@@ -557,7 +558,9 @@ namespace DouluoDalu.Tests
                 // ⇒ 进房指纹 f0068588… → **a5ff3846d9b2adc93eb5b4e520f063cf52a32590f6f8eba04ca8cb6472e233fc**
                 // ⚠ 指纹已变 ⇒ 发包必须 bump 版本号（本轮不 bump，发布批单独走）
                 // [规格同步 · 2026-12-26 击杀节奏重设] v4 507 条 cd/cost_spirit + scale 变 ⇒ 指纹 1306f2eb… → **e696262e1634088a209a194ebfed417336d7bb846fea6d9533f704efd9fa4886**
-                Assert.Equal("e696262e1634088a209a194ebfed417336d7bb846fea6d9533f704efd9fa4886", hex.ToString());
+                // [规格同步 · 2026-12-29 wuhun.csv 删三列] 四表之一 wuhun.csv 14 列 → 11 列 ⇒ 进房指纹 e696262e… → **8bb75565c84e5fc7aa2921c7e04f2e8991829bb3f0b7d9734993d297f3d7203c**
+                // ⚠ 指纹已变 ⇒ 发包必须 bump 版本号（本轮不 bump，发布批单独走）
+                Assert.Equal("8bb75565c84e5fc7aa2921c7e04f2e8991829bb3f0b7d9734993d297f3d7203c", hex.ToString());
             }
         }
 

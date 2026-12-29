@@ -899,12 +899,12 @@ namespace DouluoDalu
                 t.AddString("dd: " + SoulBone.SlotNames[i] + " = " + (b == null ? "空" : (b.Year + " 年 生命+" + b.HpPct.ToString("0") + "% 伤害+" + b.DmgPct.ToString("0") + "%" + (string.IsNullOrEmpty(b.Affix) ? "" : " 特殊:" + BoneSpecial.DisplayCsv(b.Affix, b.Year)))));
             }
             t.AddString("dd: 合计 生命+" + SoulBone.TotalHp(list).ToString("0") + "% 伤害+" + SoulBone.TotalDmg(list).ToString("0") + "%");
-            // 工单 09：8 种 BoneSpecial 实际生效聚合值（RefreshBoneBonus 与战斗管道同口径，元素伤害为预留展示字段）
+            // 工单 09：8 种 BoneSpecial 实际生效聚合值（RefreshBoneBonus 与战斗管道同口径，元素四条现为固定点数追加定值）
             s.RefreshBoneBonus();
             t.AddString(string.Format(
                 System.Globalization.CultureInfo.InvariantCulture,
                 "dd: boneFx lifesteal={0:0.###} resAll={1:0.###} spirit={2:0.###} move={3:0.###} fire={4:0.###} frost={5:0.###} lightning={6:0.###} poison={7:0.###}",
-                s.BoneLifesteal, s.BoneResAll, s.BoneSpiritFlat, s.BoneMovePct, s.BoneFirePct, s.BoneFrostPct, s.BoneLightningPct, s.BonePoisonPct));
+                s.BoneLifesteal, s.BoneResAll, s.BoneSpiritFlat, s.BoneMovePct, s.BoneFireFlat, s.BoneFrostFlat, s.BoneLightningFlat, s.BonePoisonFlat));
             int n = 0;
             for (int i = 0; i < SoulBone.Slots.Length; i++)
             {

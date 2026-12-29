@@ -294,7 +294,7 @@ namespace DouluoDalu.Tests
         [Fact]
         public void ColumnHeaders_MatchTheSpecVerbatim()
         {
-            Assert.Equal("wuhun_id|wuhun_category|wuhun_name|alias|two_handed|base_panel_mult|growth_mult|tint_rgb|form_kit|profile|tri_speed|tri_atkspd|tri_armor|weakness_profile",
+            Assert.Equal("wuhun_id|wuhun_category|wuhun_name|alias|two_handed|base_panel_mult|growth_mult|tint_rgb|form_kit|profile|weakness_profile",
                 string.Join("|", SkillCsvV2Parser.WuhunColumns));
             Assert.Equal("skill_id|wuhun_id|slot|school|name_base|display_desc|template_ref|cd|spirit_cost|spirit_drain_per_sec|dmg_scale|targeting|target_params|delivery|delivery_params|payloads|special_handler",
                 string.Join("|", SkillCsvV2Parser.ActiveColumns));
@@ -680,23 +680,23 @@ namespace DouluoDalu.Tests
             return new[] { "", "" };
         }
 
-        // M5-01 切片 1b：beast/boss 的 profile/tri_speed/tri_atkspd/tri_armor/weakness_profile 金表
-        //（与 data/wuhun.csv §P1-final 逐字一致，复用 recon §A.5；器武魂五列留空）。
+        // M5-01 切片 1b：beast/boss 的 profile/weakness_profile 金表
+        //（与 data/wuhun.csv §P1-final 逐字一致，复用 recon §A.5；器武魂两列留空）。
         private static readonly string[] s_wuhunProfile = new[]
         {
-            "B01|敏攻|高|高|低|敏攻", "B02|坦克|低|低|高|坦克", "B03|敏攻冲锋|高|中|中|敏攻",
-            "B04|特殊机动|高|低|低|特殊", "B05|法伤AOE|中|中|中|飞行", "B06|毒虫|中|中|低|毒虫",
-            "B07|坦克|低|低|高|坦克", "B08|坦克|低|低|高|坦克", "B09|法伤|中|中|低|法伤",
-            "B10|敏攻|中|中|中|敏攻", "B11|坦克|低|低|高|坦克", "B12|敏攻|高|高|低|敏攻",
-            "B13|特殊飞行|高|中|低|飞行", "B14|法伤|中|中|低|法伤", "B15|毒虫|低|低|中|毒虫",
-            "B16|敏攻穿刺|高|高|低|敏攻", "B17|坦克|低|低|高|坦克", "B18|敏攻|高|高|低|敏攻",
-            "B19|火冲锋|高|中|中|敏攻", "B20|坦克|低|低|中|毒虫", "B21|毒虫|中|高|低|毒虫",
-            "B22|法伤|中|中|中|法伤", "B23|毒虫|中|中|中|毒虫", "B24|坦克|低|低|高|坦克",
-            "B25|坦克|中|低|高|坦克", "B26|特殊飞行|高|中|低|飞行", "B27|坦克|低|低|高|坦克",
-            "B28|坦克|中|低|高|坦克",
-            "S01|Boss敏攻|高|高|中|敏攻", "S02|Boss坦克|低|低|高|坦克", "S03|Boss坦克|低|低|高|坦克",
-            "S04|Boss飞行|中|中|中|飞行", "S05|Boss法伤|中|中|中|法伤", "S06|Boss敏攻穿刺|中|中|中|敏攻",
-            "S07|Boss法伤|中|中|中|法伤", "S08|Boss坦克|低|低|高|坦克"
+            "B01|敏攻|敏攻", "B02|坦克|坦克", "B03|敏攻冲锋|敏攻",
+            "B04|特殊机动|特殊", "B05|法伤AOE|飞行", "B06|毒虫|毒虫",
+            "B07|坦克|坦克", "B08|坦克|坦克", "B09|法伤|法伤",
+            "B10|敏攻|敏攻", "B11|坦克|坦克", "B12|敏攻|敏攻",
+            "B13|特殊飞行|飞行", "B14|法伤|法伤", "B15|毒虫|毒虫",
+            "B16|敏攻穿刺|敏攻", "B17|坦克|坦克", "B18|敏攻|敏攻",
+            "B19|火冲锋|敏攻", "B20|坦克|毒虫", "B21|毒虫|毒虫",
+            "B22|法伤|法伤", "B23|毒虫|毒虫", "B24|坦克|坦克",
+            "B25|坦克|坦克", "B26|特殊飞行|飞行", "B27|坦克|坦克",
+            "B28|坦克|坦克",
+            "S01|Boss敏攻|敏攻", "S02|Boss坦克|坦克", "S03|Boss坦克|坦克",
+            "S04|Boss飞行|飞行", "S05|Boss法伤|法伤", "S06|Boss敏攻穿刺|敏攻",
+            "S07|Boss法伤|法伤", "S08|Boss坦克|坦克"
         };
 
         private static string[] WuhunProfile(string id)
@@ -704,9 +704,9 @@ namespace DouluoDalu.Tests
             for (int i = 0; i < s_wuhunProfile.Length; i++)
             {
                 string[] p = s_wuhunProfile[i].Split('|');
-                if (p[0] == id) return new[] { p[1], p[2], p[3], p[4], p[5] };
+                if (p[0] == id) return new[] { p[1], p[2] };
             }
-            return new[] { "", "", "", "", "" };
+            return new[] { "", "" };
         }
 
         private static string WuhunRow(string id, string category)
@@ -721,7 +721,7 @@ namespace DouluoDalu.Tests
             return string.Join("|", new[]
             {
                 id, category, name, alias, twoHanded ? "1" : "0", baseMult, growth, tintKit[0], tintKit[1],
-                profile[0], profile[1], profile[2], profile[3], profile[4]
+                profile[0], profile[1]
             });
         }
 
