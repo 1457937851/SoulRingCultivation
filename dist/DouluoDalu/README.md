@@ -79,8 +79,6 @@
 - 6 只翼兽真身期可按 **Y** 飞行。
 - 真身结束全主动技进冷却 + 短暂虚弱，别当免费逃生键。
 
-![武魂真身：兽武魂本体形态](images/truebody.png)
-
 ## 8. 年份词缀怪物
 
 世界里的怪物头顶带「年份 + 词缀」标签，年份越高越强、掉落越好；越往后期地图，怪物年份越高。
@@ -248,8 +246,6 @@ Unlocks at level 70, triggered with **I** (skill slot 7) — a burst ultimate (3
 - Melee, bow/crossbow, staff, armor, and shield each have unique bonuses; beast/boss spirits transform your body.
 - Six winged spirits can fly during the form (press **Y** to take off).
 - Ending the form puts all active skills on cooldown plus a brief weakness — not a free escape.
-
-![True body form: beast spirit transformation](images/truebody.png)
 
 ## 8. Year-Tagged Monsters
 
