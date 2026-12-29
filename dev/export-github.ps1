@@ -91,6 +91,12 @@ foreach ($rel in $includePaths) {
     }
 }
 
+# ---- 2b) 根 README 配图：把 dist/DouluoDalu/images 复制一份到根 images/（根 README 用相对路径 images/xxx.png）----
+$rootImagesSrc = Join-Path $root 'dist\DouluoDalu\images'
+if (Test-Path -LiteralPath $rootImagesSrc) {
+    Copy-Item -LiteralPath $rootImagesSrc -Destination (Join-Path $export 'images') -Recurse -Force
+}
+
 # ---- 3) 删除不该进导出的文件（bin/obj 编译产物、dll/pdb/exe/zip）----
 Get-ChildItem -LiteralPath $export -Recurse -Force | Where-Object {
     ($_.PSIsContainer -and $_.Name -in @('bin', 'obj')) -or
