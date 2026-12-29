@@ -103,6 +103,24 @@ if (Test-Path -LiteralPath $rootImagesSrc) {
     }
 }
 
+# ---- 2c) 根 README：mod 介绍（dist/DouluoDalu/README.md）+ 末尾下载地址节 ----
+$modReadme = Join-Path $root 'dist\DouluoDalu\README.md'
+if (Test-Path -LiteralPath $modReadme) {
+    $readmeBody = [System.IO.File]::ReadAllText($modReadme, [System.Text.Encoding]::UTF8)
+    $downloadSection = @"
+
+## 下载 / Download
+
+- **GitHub Releases**：https://github.com/1457937851/SoulRingCultivation/releases
+- **Thunderstore（雷霆网）**：https://thunderstore.io/c/valheim/p/（mod 发布后填写完整地址）
+- **Nexus Mods（N 网）**：（发布后填写）
+
+> 本 Mod 由 AI 全程开发 · This mod is developed entirely by AI
+"@
+    $full = $readmeBody.TrimEnd() + "`n" + $downloadSection
+    [System.IO.File]::WriteAllText((Join-Path $export 'README.md'), (Apply-Rules $full), (New-Object System.Text.UTF8Encoding($false)))
+}
+
 # ---- 3) 删除不该进导出的文件（bin/obj 编译产物、dll/pdb/exe/zip）----
 Get-ChildItem -LiteralPath $export -Recurse -Force | Where-Object {
     ($_.PSIsContainer -and $_.Name -in @('bin', 'obj')) -or
