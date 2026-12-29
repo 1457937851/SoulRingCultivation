@@ -100,13 +100,13 @@ namespace DouluoDalu.Tests
         public void DisplayAndDisplayCsv_FormatInChineseAndEnglish()
         {
             L.UseEnglish = false;
-            // 元素词条＝固定点数追加（2026-12-29 尘拍板）：不带 %；吸血/灵韵等其它词条口径不变
-            Assert.Equal("烈焰 火伤+12", BoneSpecial.Display("fire", 50000));
-            Assert.Equal("烈焰 火伤+6 · 灵韵 魂力+12", BoneSpecial.DisplayCsv("fire,soul", 0));
+            // 元素词条＝百分比放大 + 定值追加（2026-12-29 尘二次拍板）：同时显示放大 % 与定值点数；吸血/灵韵等其它词条口径不变
+            Assert.Equal("烈焰 火伤+12% +12", BoneSpecial.Display("fire", 50000));
+            Assert.Equal("烈焰 火伤+6% +6 · 灵韵 魂力+12", BoneSpecial.DisplayCsv("fire,soul", 0));
 
             L.UseEnglish = true;
-            Assert.Equal("Flame Fire DMG+12", BoneSpecial.Display("fire", 50000));
-            Assert.Equal("Flame Fire DMG+6 · Soul Grace Spirit+12", BoneSpecial.DisplayCsv("fire,soul", 0));
+            Assert.Equal("Flame Fire DMG+12% +12", BoneSpecial.Display("fire", 50000));
+            Assert.Equal("Flame Fire DMG+6% +6 · Soul Grace Spirit+12", BoneSpecial.DisplayCsv("fire,soul", 0));
         }
     }
 }

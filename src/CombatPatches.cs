@@ -154,7 +154,7 @@ namespace DouluoDalu
 
                     // P0-3（元素转换，尘 2026-12-08 拍板全做）：把武器伤害的一部分**从原类型搬到目标元素**（净增 0）。
                     //
-                    // 位置（命门）：放在总伤乘区之后、**一切按类型选择的处理之前**（下面四行 Bone*Flat 元素定值追加、
+                    // 位置（命门）：放在总伤乘区之后、**一切按类型选择的处理之前**（下面四段 Bone*Flat 元素放大+定值追加、
                     // 以及后面的破甲只打物理四类）。理由：转换 = 改了武器的伤害类型分布，之后所有「按类型算」的环节
                     // 都应该把搬过去的那份当成新元素（敌方的冰抗/火抗、魂骨的元素追加、破甲不作用冰伤……）；
                     // 若放到后面，就会出现「先把冰伤加成乘在原火伤上、再把冰伤搬出去」这类双重标准。
@@ -179,11 +179,29 @@ namespace DouluoDalu
                             SkillChargeTrigger.OutgoingAttack, Time.time);
                     }
 
-                    // 魂骨元素词条（烈焰/寒霜/雷霆/剧毒）＝固定点数追加：直接把对应元素的定值伤害加到命中上。
-                    if (soulAtk.BoneFireFlat > 0f) hit.m_damage.m_fire += soulAtk.BoneFireFlat;
-                    if (soulAtk.BoneFrostFlat > 0f) hit.m_damage.m_frost += soulAtk.BoneFrostFlat;
-                    if (soulAtk.BoneLightningFlat > 0f) hit.m_damage.m_lightning += soulAtk.BoneLightningFlat;
-                    if (soulAtk.BonePoisonFlat > 0f) hit.m_damage.m_poison += soulAtk.BonePoisonFlat;
+                    // 魂骨元素词条（烈焰/寒霜/雷霆/剧毒）＝百分比放大 + 定值追加两者都要（2026-12-29 尘拍板）：
+                    // 已有该元素伤害时 = 原值 ×(1+v/100) + v；原本没有该元素伤害时 = 0 + v（仍吃到定值）。
+                    // v = BoneSpecial.Value(def, year)（0 年 6，5 万年封顶 12）；百分比部分上限 +200%（Mathf.Min(2f, …) 沿用旧口径）。
+                    if (soulAtk.BoneFireFlat > 0f)
+                    {
+                        hit.m_damage.m_fire *= 1f + Mathf.Min(2f, soulAtk.BoneFireFlat / 100f);
+                        hit.m_damage.m_fire += soulAtk.BoneFireFlat;
+                    }
+                    if (soulAtk.BoneFrostFlat > 0f)
+                    {
+                        hit.m_damage.m_frost *= 1f + Mathf.Min(2f, soulAtk.BoneFrostFlat / 100f);
+                        hit.m_damage.m_frost += soulAtk.BoneFrostFlat;
+                    }
+                    if (soulAtk.BoneLightningFlat > 0f)
+                    {
+                        hit.m_damage.m_lightning *= 1f + Mathf.Min(2f, soulAtk.BoneLightningFlat / 100f);
+                        hit.m_damage.m_lightning += soulAtk.BoneLightningFlat;
+                    }
+                    if (soulAtk.BonePoisonFlat > 0f)
+                    {
+                        hit.m_damage.m_poison *= 1f + Mathf.Min(2f, soulAtk.BonePoisonFlat / 100f);
+                        hit.m_damage.m_poison += soulAtk.BonePoisonFlat;
+                    }
 
                     float critMul = DdBuffs.RollCritMultiplier(soulAtk, backstab.CritChancePct, backstab.CritDamagePct);
                     if (critMul > 1f) ScaleHit(hit, critMul);

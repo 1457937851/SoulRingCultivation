@@ -413,12 +413,13 @@ namespace DouluoDalu
                 Detail(en ? "Knockback Bonus" : "击退加成",
                     SignedPct(knockbackPct, "0.#"),
                     en ? "Hit push force" : "打击击退力度倍率"),
-                Detail(en ? "Bone Elemental Flat Damage" : "魂骨元素追加伤害",
-                    SignedFlat(boneElemSum, "0.#"),
-                    (en ? "F+" : "火+") + Num(CleanFinite(src.BoneFireFlat), "0.#") + " "
-                    + (en ? "C+" : "冰+") + Num(CleanFinite(src.BoneFrostFlat), "0.#") + " "
-                    + (en ? "L+" : "雷+") + Num(CleanFinite(src.BoneLightningFlat), "0.#") + " "
-                    + (en ? "P+" : "毒+") + Num(CleanFinite(src.BonePoisonFlat), "0.#")),
+                // 2026-12-29 尘拍板：元素魂骨＝百分比放大 + 定值追加两者都有（同一数值 v：放大 v%、再追加 v 点）
+                Detail(en ? "Bone Elemental Damage" : "魂骨元素伤害",
+                    SignedPct(boneElemSum, "0.#") + " / " + SignedFlat(boneElemSum, "0.#"),
+                    (en ? "F" : "火") + "+" + Num(CleanFinite(src.BoneFireFlat), "0.#") + "%/+" + Num(CleanFinite(src.BoneFireFlat), "0.#") + " "
+                    + (en ? "C" : "冰") + "+" + Num(CleanFinite(src.BoneFrostFlat), "0.#") + "%/+" + Num(CleanFinite(src.BoneFrostFlat), "0.#") + " "
+                    + (en ? "L" : "雷") + "+" + Num(CleanFinite(src.BoneLightningFlat), "0.#") + "%/+" + Num(CleanFinite(src.BoneLightningFlat), "0.#") + " "
+                    + (en ? "P" : "毒") + "+" + Num(CleanFinite(src.BonePoisonFlat), "0.#") + "%/+" + Num(CleanFinite(src.BonePoisonFlat), "0.#")),
             };
 
             // 2) 防御明细

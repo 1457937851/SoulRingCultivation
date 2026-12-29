@@ -487,12 +487,20 @@ namespace DouluoDalu.Tests
             Assert.True(convertAt > 0 && boneFireAt > 0 && physVulnAt > 0 && attackScaleAt > 0, "源码锚点未命中");
             Assert.True(attackScaleAt < convertAt, "转换必须在总伤乘区之后（可读性契约）");
             Assert.True(convertAt < boneFireAt, "转换必须在元素魂骨追加之前（否则转换池会连魂骨定值一起搬走一部分）");
-            // 魂骨元素词条＝固定点数追加（2026-12-29 尘拍板）：四条必须直接 += 定值，旧百分比放大公式不得回潮
+            // 魂骨元素词条＝百分比放大 + 定值追加两者都要（2026-12-29 尘二次拍板，取代同日的「仅定值追加」口径）：
+            // 四条都必须先 *= 1f + Mathf.Min(2f, Bone*Flat / 100f) 放大已有该元素伤害、再 += 定值；
+            // 「只放大不追加」与「只追加不放大」任一单边形态都不得回潮（正面锁 + 顺序锁，按新拍板同步、不是放宽）。
+            Assert.Contains("hit.m_damage.m_fire *= 1f + Mathf.Min(2f, soulAtk.BoneFireFlat / 100f);", combat, StringComparison.Ordinal);
             Assert.Contains("hit.m_damage.m_fire += soulAtk.BoneFireFlat;", combat, StringComparison.Ordinal);
+            Assert.Contains("hit.m_damage.m_frost *= 1f + Mathf.Min(2f, soulAtk.BoneFrostFlat / 100f);", combat, StringComparison.Ordinal);
             Assert.Contains("hit.m_damage.m_frost += soulAtk.BoneFrostFlat;", combat, StringComparison.Ordinal);
+            Assert.Contains("hit.m_damage.m_lightning *= 1f + Mathf.Min(2f, soulAtk.BoneLightningFlat / 100f);", combat, StringComparison.Ordinal);
             Assert.Contains("hit.m_damage.m_lightning += soulAtk.BoneLightningFlat;", combat, StringComparison.Ordinal);
+            Assert.Contains("hit.m_damage.m_poison *= 1f + Mathf.Min(2f, soulAtk.BonePoisonFlat / 100f);", combat, StringComparison.Ordinal);
             Assert.Contains("hit.m_damage.m_poison += soulAtk.BonePoisonFlat;", combat, StringComparison.Ordinal);
-            Assert.DoesNotContain("BoneFireFlat / 100f", combat, StringComparison.Ordinal);
+            int fireMulAt = combat.IndexOf("hit.m_damage.m_fire *= 1f", StringComparison.Ordinal);
+            int fireAddAt = combat.IndexOf("hit.m_damage.m_fire += soulAtk.BoneFireFlat;", StringComparison.Ordinal);
+            Assert.True(fireMulAt > 0 && fireAddAt > fireMulAt, "必须先百分比放大再追加定值（顺序反了会连定值一起被放大）");
             Assert.True(convertAt < physVulnAt, "转换必须在破甲物理乘区之前（否则搬走的伤害还被当物理加成）");
 
             // 次数核销必须在转换之后（本发先吃转换、再扣次）
