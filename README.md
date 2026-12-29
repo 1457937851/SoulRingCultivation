@@ -344,6 +344,7 @@ Joining a lobby checks version and data fingerprint — everyone must be on the 
 
 ## 下载 / Download
 
+- **GitHub Releases**：https://github.com/1457937851/SoulRingCultivation/releases
 - **Thunderstore（雷霆网）**：https://thunderstore.io/c/valheim/p/（mod 发布后填写完整地址）
 - **Nexus Mods（N 网）**：（发布后填写）
 
