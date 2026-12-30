@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.10.4
+
+**2026-12-30 发布：修 Gate b 白名单外新红——1.10.3 魂骨被动新增代码里的 3 处静默 catch 改为带日志，功能无变化。**
+
+- **修 3 处静默 catch**：`src/BonePassiveRuntime.cs` 2 处（`ResolveSourceDisplayName` 的 Localization 异常、`EnsureTokenMap` 的 `scene.GetPrefab` 异常）→ `LogWarning`；`src/Core/BonePassiveText.cs` 1 处（`SourceDisplayName` 的 localize 回调异常）→ 新增 `BonePassiveText.WarningSink` 回调（Core 零 BepInEx 依赖，同 `Affix`/`StatusLedger.WarningSink` 范式）+ 私有 `LogWarning`（Gate b 按方法名计为已记日志），宿主 `DouluoDalu.Awake` 注入 `WarningSink`。
+- **测试**：`tests/BonePassiveTextTests.cs` 新增 WarningSink 告警断言 + 3 处修复源码锁；离线 xUnit 18662 → **18663**。
+- **随包内置技能库 `Data/skill_baseline_v4.json` = 1562 条**（578 主动 + 984 被动；本版内置库文件**逐字节未改**，md5 仍 `8da4e6d113695cf96b633d61cfabaa26`）。
+- **四表零改动**：四张 CSV 表 `wuhun.csv` / `active_skill_defs.csv` / `passive_skill_defs.csv` / `skill_presentation.csv` 逐字节未改 ⇒ 四表 SHA 锚仍 `1d124b008c498dd239f8f243b501c2b42b977b3feb56f6fdd235597557c1ec0f`、进房指纹仍 `8bb75565c84e5fc7aa2921c7e04f2e8991829bb3f0b7d9734993d297f3d7203c`（实读独立重算核对）。
+- **无 RPC / 无 cfg / 无 Localization / 无命令 / 无资源变化**：RPC 注册数仍 39、cfg 迁移版本仍 v12、Localization 仍 573、命令仍 165，音效 wav / 图标 / 法阵素材均未动。
+- **纯代码修复、功能无变化**：本版只是把 3 处静默 catch 改为带日志，运行时行为、技能/魂骨数值、联机协议、存档格式零变化；版本号 1.10.3 → **1.10.4** 仍需**整包换新**、严禁新老混连（数据面指纹不变，**混连**互拒的唯一原因仍是版本号）。
+
 ## 1.10.3
 
 **2026-12-30 累积批发布：技能页标题改为单独一行整宽（下移到入口按钮行下方，不再被省略号截断）＋ 灰烬之地/极北之地魂骨掉率覆盖年份档（普通怪 3% / 精英 100%）＋ 魂骨 5% 概率自带 1 条被动（全被动池，被动池放开到全部形态、排除真身联动型 true_body_link）＋ 同源 3 件套（装备中来源怪物 token 相同的 ≥3 块触发 1 条该来源武魂被动；3+3 两组共 2 条；6 块全同源抽 2 条且数值 ×1.5 强化，上限 2 条）＋ 魂骨被动 UI（魂骨页顶部同源区＋骨卡角标/「强化 ×1.5」徽章与金边/「被动：」行＋魂骨 tooltip 三态＋来源名本地化）＋ A1 真身飞行冲刺档按原版跑步公式扣体力、没体力回落普通飞行 ＋ A3 翼兽 B05/B16/B20/B26 补坠落减伤 +20% ＋ A2 器/辅助真身武器光膜队友可见（复用 4Hz 视觉镜像，零新 RPC/ZDO 键）＋ E1/E2 套装自适应补丁空 catch 补日志与源码锁 ＋ 文档过期修订（玩家手册/设计文档多处「已实装却写未实装」修正＋README 补各地年份分布表）。**

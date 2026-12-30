@@ -1088,6 +1088,12 @@ namespace DouluoDalu
             {
                 if (Log != null) Log.LogWarning(message);
             };
+            // 魂骨被动 UI 文案（Core BonePassiveText）的告警口（同 Affix.WarningSink 范式，Core 零 BepInEx 依赖）：
+            // 来源 token 本地化回调抛异常时由宿主回写日志（Gate b：不得静默吞）。
+            BonePassiveText.WarningSink = delegate (string message)
+            {
+                if (Log != null) Log.LogWarning(message);
+            };
             WuhunData.EnsureLoaded();
             JotunnItems.HookEarly();
             RingCaps = ParseCaps(CfgRingCaps.Value);

@@ -28,6 +28,18 @@ namespace DouluoDalu
         public const string CheckDouble = "✓✓";
 
         /// <summary>
+        /// 告警回调（宿主注入；Core 零 BepInEx 依赖，`Affix.WarningSink` / `SkillGovernanceRules.WarningSink` 同族范式）。
+        /// 未注入时告警无声（xUnit 直测不需日志设施）。Gate b 口径：catch 内调 <c>LogWarning</c> ⇒ 计为已记日志。
+        /// </summary>
+        public static Action<string> WarningSink;
+
+        private static void LogWarning(string message)
+        {
+            var sink = WarningSink;
+            if (sink != null) sink(message);
+        }
+
+        /// <summary>
         /// 来源 token（<c>dd_bone_src</c>，如 <c>$enemy_greyling</c>）→ 展示名：
         /// 有本地化名（<paramref name="localize"/> 返回与 token 不同且不以 $ 开头的非空串）就用本地化名；
         /// 拿不到就显示去掉 <c>$</c> 的 token。空 token ⇒ 空串。
@@ -41,7 +53,11 @@ namespace DouluoDalu
             if (localize != null)
             {
                 try { loc = localize(raw); }
-                catch (Exception) { loc = null; }
+                catch (Exception e)
+                {
+                    LogWarning("[BonePassive] source display name localize failed token=" + raw + ": " + e.Message);
+                    loc = null;
+                }
             }
             if (!string.IsNullOrEmpty(loc)
                 && !string.Equals(loc, raw, StringComparison.Ordinal)

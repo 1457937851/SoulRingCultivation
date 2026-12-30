@@ -77,8 +77,9 @@ namespace DouluoDalu
                 var inst = Localization.instance;
                 if (inst != null) loc = inst.Localize(sourceToken);
             }
-            catch (Exception)
+            catch (Exception e)
             {
+                if (DouluoPlugin.Log != null) DouluoPlugin.Log.LogWarning("[BonePassive] resolve source display name failed token=" + sourceToken + ": " + e.Message);
                 loc = null;
             }
             return BonePassiveText.SourceDisplayName(sourceToken, delegate (string t) { return loc ?? t; });
@@ -170,7 +171,11 @@ namespace DouluoDalu
                 if (string.IsNullOrEmpty(prefabName)) continue;
                 GameObject go = null;
                 try { go = scene.GetPrefab(prefabName); }
-                catch (Exception) { go = null; }
+                catch (Exception e)
+                {
+                    if (DouluoPlugin.Log != null) DouluoPlugin.Log.LogWarning("[BonePassive] prefab lookup failed prefab=" + prefabName + ": " + e.Message);
+                    go = null;
+                }
                 if (go == null) continue;
                 var ch = go.GetComponent<Character>();
                 if (ch == null || string.IsNullOrEmpty(ch.m_name)) continue;

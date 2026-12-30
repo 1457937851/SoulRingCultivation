@@ -73,8 +73,27 @@ namespace DouluoDalu.Tests
             Assert.Equal("enemy_greyling", BonePassiveText.SourceDisplayName("$enemy_greyling", t => t));
             Assert.Equal("enemy_greyling", BonePassiveText.SourceDisplayName("$enemy_greyling", t => ""));
             Assert.Equal("enemy_greyling", BonePassiveText.SourceDisplayName("$enemy_greyling", t => "$enemy_greyling"));
-            Assert.Equal("enemy_greyling", BonePassiveText.SourceDisplayName("$enemy_greyling", t => { throw new InvalidOperationException("boom"); }));
             Assert.Equal("plain", BonePassiveText.SourceDisplayName("plain", t => t));
+        }
+
+        [Fact]
+        public void SourceDisplayName_LocalizeThrows_ReportsThroughWarningSink()
+        {
+            // Gate b：catch 内必须记日志（Core 零 BepInEx 依赖 ⇒ WarningSink 回调范式，同 Affix.WarningSink）
+            var logged = new List<string>();
+            Action<string> prev = BonePassiveText.WarningSink;
+            try
+            {
+                BonePassiveText.WarningSink = delegate (string message) { logged.Add(message); };
+                Assert.Equal("enemy_greyling", BonePassiveText.SourceDisplayName("$enemy_greyling",
+                    t => { throw new InvalidOperationException("boom"); }));
+                Assert.Single(logged);
+                Assert.Contains("boom", logged[0]);
+            }
+            finally
+            {
+                BonePassiveText.WarningSink = prev;
+            }
         }
 
         [Fact]
@@ -230,6 +249,17 @@ namespace DouluoDalu.Tests
             string soulBone = System.IO.File.ReadAllText(System.IO.Path.Combine(root, "src", "SoulBone.cs"));
             Assert.Contains("public static string ItemPassive(ItemDrop.ItemData it)", soulBone);
             Assert.Contains("boneData.Passive", soulBone);
+
+            // Gate b：3 处旧静默 catch 已改带日志（Core 走 WarningSink、宿主直接 LogWarning）+ 宿主注入
+            string textCore = System.IO.File.ReadAllText(System.IO.Path.Combine(root, "src", "Core", "BonePassiveText.cs"));
+            Assert.Contains("public static Action<string> WarningSink;", textCore);
+            Assert.Contains("catch (Exception e)", textCore);
+            Assert.Contains("LogWarning(", textCore);
+            string host = System.IO.File.ReadAllText(System.IO.Path.Combine(root, "src", "BonePassiveRuntime.cs"));
+            Assert.Contains("resolve source display name failed", host);
+            Assert.Contains("prefab lookup failed prefab=", host);
+            string soul = System.IO.File.ReadAllText(System.IO.Path.Combine(root, "src", "DouluoDalu.cs"));
+            Assert.Contains("BonePassiveText.WarningSink = delegate (string message)", soul);
         }
 
         private static string RepoRoot([System.Runtime.CompilerServices.CallerFilePath] string testFile = "")
