@@ -135,8 +135,8 @@ namespace DouluoDalu
             float hintY = gridY + gridH + 5f;
             float cardsTop = hintY + hintH + cardsTopGap;
 
-            // 1) 标题：九槽魂技（真实数值）——宽度避开右上三入口按钮（魂技工坊 / 演出精调 / 管理）
-            float headerW = Mathf.Max(90f, innerW - 264f);
+            // 1) 标题：九槽魂技（真实数值）——宽度避开右上五入口按钮（魂技工坊 76 / 演出精调 76 / 管理 84 / 成长路线 84 / 魂力投入 84 + 4×间隙 + 右边距 12 ≈ 432）
+            float headerW = Mathf.Max(90f, innerW - 440f);
             s_skills.SkillHeader = CreateSingleLineText(content, "SkillHeader",
                 new Vector2(padX, headerTop), new Vector2(headerW, 22f), headerFont,
                 DdUiKit.NativePaletteLegacy.Accent, TextAnchor.MiddleLeft, TextOverflowModes.Ellipsis);
