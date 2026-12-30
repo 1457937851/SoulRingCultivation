@@ -496,22 +496,23 @@ namespace DouluoDalu
             AddFixed(list, "charsheet.view.attributes", "charsheet", UiProbeCategory.BareKeyArea, "none", ExpectRectOnly, "src/CraftingTabHost.cs:664");
 
             // ---------------- C 区 外观页（29 固定：2 非索引 + ringslot 9 + bonecard 3×6） ----------------
-            AddFixed(list, "appearance.summary", "charsheet", UiProbeCategory.RealButton, "A", ExpectEnabled, "src/CraftingTabAppearanceView.cs:171");
+            AddFixed(list, "appearance.summary", "charsheet", UiProbeCategory.RealButton, "A", ExpectEnabled, "src/CraftingTabAppearanceView.cs:179");
             // 夜间批（2026-12-16，探针债停手项 ①）：外观页 13 键（本固定 + 下方 bonecard strip/fuse 两族各 6）
             // 在可见态也会因业务条件置灰（空骨位/无可融合更优/部位锁/背包满 ⇒ interactable=false，act=1 无隐藏证据）
             // ⇒ 判据转 enabled_conditional（interactable 双向都不判；act/chains/gate 照判）。
-            AddFixed(list, "appearance.fuseall", "charsheet", UiProbeCategory.RealButton, "A", ExpectEnabledConditional, "src/CraftingTabAppearanceView.cs:426");
+            AddFixed(list, "appearance.fuseall", "charsheet", UiProbeCategory.RealButton, "A", ExpectEnabledConditional, "src/CraftingTabAppearanceView.cs:449");
             AddFamily(list, "appearance.ringslot{i}", "charsheet", UiProbeCategory.DecorativeButton, "none", ExpectZeroListener,
-                      CountFromMaxRings, SkillSlotRules.DefaultMaxSlots, true, 1, false, "src/CraftingTabAppearanceView.cs:269");
+                      CountFromMaxRings, SkillSlotRules.DefaultMaxSlots, true, 1, false, "src/CraftingTabAppearanceView.cs:277");
             AddFamily(list, "appearance.bonecard{i}.badge", "charsheet", UiProbeCategory.DeadSlot, "none", ExpectDead,
-                      CountFromBoneSlots, BoneCompareRules.MaxBoneSlots, false, 0, false, "src/CraftingTabAppearanceView.cs:450");
+                      CountFromBoneSlots, BoneCompareRules.MaxBoneSlots, false, 0, false, "src/CraftingTabAppearanceView.cs:473");
             // 夜间批（2026-12-16）：同 appearance.fuseall —— 每个骨位的【剥离】仅在「有骨 + 无部位锁 + 背包有空位」
-            // 时可点（CraftingTabAppearanceView.cs:743-801 SetActionButtonState(enabled:false)），可见态业务置灰合法。
+            // 时可点（CraftingTabAppearanceView.cs SetActionButtonState(enabled:false)），可见态业务置灰合法。
+            // 2026-12-30 第二批（魂骨被动/同源 UI）：同源区/角标插行后锚行重机（179/277/449/473/550/558）。
             AddFamily(list, "appearance.bonecard{i}.strip", "charsheet", UiProbeCategory.RealButton, "A", ExpectEnabledConditional,
-                      CountFromBoneSlots, BoneCompareRules.MaxBoneSlots, false, 0, false, "src/CraftingTabAppearanceView.cs:519");
+                      CountFromBoneSlots, BoneCompareRules.MaxBoneSlots, false, 0, false, "src/CraftingTabAppearanceView.cs:550");
             // 夜间批（2026-12-16）：同 appearance.fuseall —— 【融合最佳】仅在「存在可融合更优魂骨且部位锁结束」时可点。
             AddFamily(list, "appearance.bonecard{i}.fuse", "charsheet", UiProbeCategory.RealButton, "A", ExpectEnabledConditional,
-                      CountFromBoneSlots, BoneCompareRules.MaxBoneSlots, false, 0, false, "src/CraftingTabAppearanceView.cs:527");
+                      CountFromBoneSlots, BoneCompareRules.MaxBoneSlots, false, 0, false, "src/CraftingTabAppearanceView.cs:558");
 
             // ---------------- D 区 重建式槽位（13 固定 + 1 族） ----------------
             AddFamily(list, "equip.slot{i}", "charsheet", UiProbeCategory.RealSlot, "A", ExpectEnabled,

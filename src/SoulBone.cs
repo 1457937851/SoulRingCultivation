@@ -53,7 +53,7 @@ namespace DouluoDalu
         public static float TotalDmg(List<BoneEntry> list) { return SoulBoneRules.TotalDmg(list); }
 
         // 吸收：槽位为空或新骨年份更高则替换
-        public static string Absorb(SoulState soul, string slot, int year, string affix)
+        public static string Absorb(SoulState soul, string slot, int year, string affix, string source = "", string passive = "")
         {
             if (soul == null) return "";
             if (soul.IsReadOnly) return "只读保护模式：当前存档版本过高，无法融合魂骨，请先升级 Mod";
@@ -67,6 +67,10 @@ namespace DouluoDalu
             b.Slot = slot;
             b.Year = year;
             b.Affix = affix;
+            // 装备态带上来源 token（同源 3 件套判据）与自带被动 skill_id（2026-12-30 拍板）。
+            // 空串 = 无（旧物品 / 调试生成的骨），序列化时空列不落盘 ⇒ 旧格式不变。
+            b.Source = source ?? "";
+            b.Passive = passive ?? "";
             list.Add(b);
             soul.Bones = Save(list);
             soul.Save();
@@ -119,7 +123,8 @@ namespace DouluoDalu
             tx.Begin(b.Slot, b.Year, b.Affix);
 
             ItemDrop.ItemData returned = null;
-            try { returned = BuildBoneItem(b.Slot, b.Year, b.Affix, ""); }
+            // 退包保留来源 token 与自带被动（2026-12-30）：不保留的话剥离再装就把同源 3 件套 / 自带被动弄丢
+            try { returned = BuildBoneItem(b.Slot, b.Year, b.Affix, b.Source ?? "", b.Passive ?? ""); }
             catch (Exception e)
             {
                 DouluoPlugin.Log.LogWarning("[Bone] build returned bone failed: " + e.Message);
@@ -175,13 +180,19 @@ namespace DouluoDalu
         // 构造一个完整可用的魂骨物品（退包 / 掉落共用）：customData + 名称 + 图标 + 堆叠 + 预制体
         public static ItemDrop.ItemData BuildBoneItem(string slot, int year, string affix, string source)
         {
+            return BuildBoneItem(slot, year, affix, source, "");
+        }
+
+        // 5 参重载：多带「自带被动 skill_id」（dd_bone_passive，2026-12-30）。4 参签名保留不动（旧调用点/源码锁零改动）。
+        public static ItemDrop.ItemData BuildBoneItem(string slot, int year, string affix, string source, string passive)
+        {
             var prefab = JotunnItems.GetPrefab(true);
             if (prefab == null) return null;
             var drop = prefab.GetComponent<ItemDrop>();
             if (drop == null || drop.m_itemData == null) return null;
             var data = drop.m_itemData.Clone();
             if (data.m_customData == null) data.m_customData = new Dictionary<string, string>();
-            SoulSaveCodec.WriteBoneItemData(data.m_customData, slot, year, affix, source);
+            SoulSaveCodec.WriteBoneItemData(data.m_customData, slot, year, affix, source, passive);
             data.m_dropPrefab = prefab;
             data.m_stack = 1;
             data.m_quality = 1;
@@ -316,6 +327,14 @@ namespace DouluoDalu
             return SoulSaveCodec.TryReadBoneItemData(it.m_customData, out boneData) ? boneData.Source : "";
         }
 
+        /// <summary>魂骨物品自带被动 skill_id（2026-12-30：dd_bone_passive；无则空串）。</summary>
+        public static string ItemPassive(ItemDrop.ItemData it)
+        {
+            if (it == null || it.m_customData == null) return "";
+            BoneItemSaveData boneData;
+            return SoulSaveCodec.TryReadBoneItemData(it.m_customData, out boneData) ? boneData.Passive : "";
+        }
+
         public static string ItemSpecialText(ItemDrop.ItemData it)
         {
             if (it == null) return "";
@@ -405,8 +424,10 @@ namespace DouluoDalu
 
         // 旧重载链零改动（二参/三参调试入口语义 = 无精英上下文：elite=false、affixCount=0 ⇒ 只吃年份档）。
         // 新增 elite/affixCount 可选参供击杀结算传真实精英/有效词缀数（魂兽王档）；掉落物初始化一行不改。
+        // lateBiome（2026-12-30 拍板）：灰烬之地 / 极北之地 覆盖年份档（普通怪 3% / 精英 100%），
+        // 由调用方用 RingContainerRules.IsLateBiomeKey(info.BiomeKey) 判好再传。
         public static void DropBone(int year, Vector3 pos, string monsterName, long ownerPeerId = 0L, string ownerName = "",
-            bool elite = false, int affixCount = 0)
+            bool elite = false, int affixCount = 0, bool lateBiome = false)
         {
             try
             {
@@ -418,16 +439,25 @@ namespace DouluoDalu
                 // 非有限值会被 Core 洗白回该档出厂默认，但服主必须知道自己的配置没生效（每会话只告警一次，防刷日志）
                 WarnNonFiniteBoneRatesOnce(rate10k, rate100k, rateBeastKing);
                 if (!RingContainerRules.ShouldDropBone(year, elite, affixCount, UnityEngine.Random.value,
-                        rate10k, rate100k, rateBeastKing)) return;
+                        rate10k, rate100k, rateBeastKing, lateBiome)) return;
                 var prefab = JotunnItems.GetPrefab(true);
                 if (prefab == null) return;
                 var drop = prefab.GetComponent<ItemDrop>();
                 var data = drop.m_itemData.Clone();
                 string slot = Slots[UnityEngine.Random.Range(0, Slots.Length)];
                 string special = BoneSpecial.Roll(monsterName, year);
+                // 自带被动（2026-12-30 拍板）：每次掉魂骨不论年份都有 5% 概率自带 1 条被动，从全被动池随机抽。
+                // 掷骰/池子判据单源在 Core（BonePassiveRules.RollPassive / EligiblePool），随机下标由宿主取。
+                string passive = "";
+                if (BonePassiveRules.RollPassive(UnityEngine.Random.value))
+                {
+                    var pool = BonePassiveRules.EligiblePool(PassiveRuntime.AllPassiveRows(), "");
+                    if (pool.Count > 0)
+                        passive = BonePassiveRules.PickFromPool(pool, UnityEngine.Random.Range(0, pool.Count)).SkillId;
+                }
                 // 顺序修正（原实现先定制后写数据）：单源读 customData 出名字，必须先写数据再重建，
                 // 写反则单源读不到槽位/年份直接早退 = 玩家拿到「魂骨」模板名（静默不重建）。
-                SoulSaveCodec.WriteBoneItemData(data.m_customData, slot, year, special, monsterName);
+                SoulSaveCodec.WriteBoneItemData(data.m_customData, slot, year, special, monsterName, passive);
                 data.m_dropPrefab = prefab;
                 data.m_stack = 1;
                 TryRebuildItemVisual(data);
@@ -435,7 +465,8 @@ namespace DouluoDalu
                 if (dropped != null)
                 {
                     SoulRing.InitLootZdo(dropped, ownerPeerId, ownerName);
-                    DouluoPlugin.Log.LogInfo("[Coop] Drop unique soul bone slot=" + slot + " year=" + year + " owner=" + ownerPeerId);
+                    DouluoPlugin.Log.LogInfo("[Coop] Drop unique soul bone slot=" + slot + " year=" + year + " owner=" + ownerPeerId
+                        + (passive.Length > 0 ? " passive=" + passive : ""));
                 }
             }
             catch (Exception e) { DouluoPlugin.Log.LogWarning("[Bone] DropBone failed: " + e.Message); }

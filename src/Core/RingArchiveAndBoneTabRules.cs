@@ -264,11 +264,12 @@ namespace DouluoDalu
         /// 触发器预览强制视为已触发（与 PassiveRuntime.FormatSkillPreview 同口径），
         /// 输出「显示名+值+单位」列表（固定不变文化，值 1 位小数）。
         /// </summary>
-        public static string PassivePreviewText(PassiveSkillRowV2 row, float ringYear, int affixCount, PassiveContext ctx)
+        public static string PassivePreviewText(PassiveSkillRowV2 row, float ringYear, int affixCount, PassiveContext ctx, float enhanceScale = 1f)
         {
             if (row == null) return "";
             var context = ctx != null ? CloneContext(ctx) : new PassiveContext();
             var entry = new PassiveSkillEntry(row, Math.Max(10f, ringYear), Math.Max(1, affixCount));
+            if (enhanceScale > 0f && !float.IsNaN(enhanceScale)) entry.EnhanceScale = enhanceScale;
 
             if (row.Trigger == PassiveTrigger.HpBelow) context.HpRatio = 0.001f;
             else if (row.Trigger == PassiveTrigger.OutOfCombat) context.IsOutOfCombat = true;

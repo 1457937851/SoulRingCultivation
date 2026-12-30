@@ -6150,7 +6150,8 @@ namespace DouluoDalu
             int year = boneData.Year > 0 ? boneData.Year : 10000;
             string affix = boneData.Affix ?? "";
             string before = soul.Bones;
-            message = SoulBone.Absorb(soul, slot, year, affix);
+            // 来源 token（同源 3 件套）与自带被动 skill_id（5% 魂骨被动）随融合进装备态（2026-12-30）
+            message = SoulBone.Absorb(soul, slot, year, affix, boneData.Source ?? "", boneData.Passive ?? "");
             bool equipped = soul.Bones != before;
             if (equipped)
             {

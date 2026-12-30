@@ -152,10 +152,43 @@ namespace DouluoDalu
                 }
                 if (!SoulBone.IsBoneItem(__instance)) return;
                 string sp = SoulBone.ItemSpecialText(__instance);
-                string srcLine = BoneItemText.SourceLine(SoulBone.ItemSource(__instance));
+                string itemSource = SoulBone.ItemSource(__instance);
+                // 2026-12-30 第二批：来源 token（$enemy_xxx）→ 本地化名，拿不到才回落去掉 $ 的 token
+                string srcLine = BoneItemText.SourceLine(BonePassiveRuntime.ResolveSourceDisplayName(itemSource));
                 string extra = "";
                 if (sp.Length > 0) extra += "\n<color=#C9B98A>" + L.F("bone_tip_special", sp) + "</color>";
                 if (srcLine.Length > 0) extra += "\n<color=#8C939B>" + srcLine + "</color>";
+                // 2026-12-30 第二批：自带被动行 + 同源三态行（样图 .scratch/mp-bone-passive-ui/mockup-boneui-3-tooltip.png）
+                string passiveKey = SoulBone.ItemPassive(__instance);
+                if (tipSoul != null && (passiveKey.Length > 0 || itemSource.Length > 0))
+                {
+                    var boneCtx = PassiveRuntime.BuildContext(tipPlayer, tipSoul, Time.time < tipSoul.TrueBodyUntil);
+                    if (passiveKey.Length > 0)
+                    {
+                        PassiveSkillRowV2 prow;
+                        string pLine = PassiveRuntime.TryGetRow(passiveKey, out prow)
+                            ? BonePassiveText.SelfPassiveTooltip(prow, SoulBone.ItemYear(__instance), boneCtx)
+                            : L.F("bone_tip_passive", passiveKey);
+                        if (pLine.Length > 0) extra += "\n<color=#C9B98A>" + pLine + "</color>";
+                    }
+                    if (itemSource.Length > 0)
+                    {
+                        // 只数已装备的同源块（悬停的背包物品本身不算）
+                        int sameCount = BonePassiveRules.CountSource(SoulBone.Parse(tipSoul.Bones), itemSource);
+                        if (sameCount > 0)
+                        {
+                            var sameGroups = BonePassiveRuntime.EvaluateEquippedSameSource(tipSoul);
+                            BoneSynergyTooltipKind synKind;
+                            string synLine = BonePassiveText.TooltipSynergy(itemSource, sameCount, sameGroups, boneCtx, out synKind);
+                            if (synLine.Length > 0)
+                            {
+                                string synColor = synKind == BoneSynergyTooltipKind.Enhanced ? "#F0D080"
+                                    : (synKind == BoneSynergyTooltipKind.Active ? "#7ED88C" : "#C8C0B0");
+                                extra += "\n<color=" + synColor + ">" + synLine + "</color>";
+                            }
+                        }
+                    }
+                }
                 extra += "\n<color=#8C939B>" + L.T("bone_tip_click") + "</color>";
                 __result = (__result == null ? "" : __result) + extra;
             }

@@ -567,6 +567,11 @@ namespace DouluoDalu
         public PassiveSkillRowV2 Row;
         public float RingYear = 10f;
         public int AffixCount = 1;
+        /// <summary>
+        /// 单条数值强化倍率（默认 1 = 不强化）。2026-12-30 第二批拍板：魂骨「6 块全同源」抽到的 2 条被动 ×1.5。
+        /// 只影响携带该值的这一条 entry（已学被动恒为 1）；经 <c>Accumulate</c> 与其它乘区同处相乘。
+        /// </summary>
+        public float EnhanceScale = 1f;
 
         public PassiveSkillEntry()
         {
@@ -1382,6 +1387,7 @@ namespace DouluoDalu
             float year = YearMultiplier(entry.RingYear);
             float affix = DiminishFactor(Math.Max(1, entry.AffixCount) - 1, ctx.AffixDiminish);
             float scale = ctx.ValueScale > 0f ? ctx.ValueScale : 0f;
+            float enhance = (entry.EnhanceScale > 0f && !float.IsNaN(entry.EnhanceScale)) ? entry.EnhanceScale : 1f;
             bool scopeScoped = excludeScopeChannels && entry.ScopeTag.Length > 0;
 
             var keys = new List<string>();
@@ -1400,7 +1406,7 @@ namespace DouluoDalu
                 int index = (int)slot;
                 float typeFactor = DiminishFactor(rank[index], ctx.TypeDiminish);
                 rank[index]++;
-                raw[index] += baseValue * year * typeFactor * affix * scale * amplify;
+                raw[index] += baseValue * year * typeFactor * affix * scale * amplify * enhance;
             }
         }
 

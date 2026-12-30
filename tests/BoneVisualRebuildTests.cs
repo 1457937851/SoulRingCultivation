@@ -199,7 +199,9 @@ namespace DouluoDalu.Tests
         {
             string soulBone = StripComments(ReadSource("src", "SoulBone.cs"));
 
-            string buildBody = ExtractMethodBody(soulBone, "public static ItemDrop.ItemData BuildBoneItem(string slot, int year, string affix, string source)");
+            // 2026-12-30：BuildBoneItem 拆成 4 参（保留旧签名，转调 5 参）+ 5 参（含自带被动 dd_bone_passive，真实实现体）。
+            // 本锁盯的是「真实实现体」⇒ 锚点改指 5 参重载；断言一字未改（仍是 先写 customData 再 TryRebuildItemVisual）。
+            string buildBody = ExtractMethodBody(soulBone, "public static ItemDrop.ItemData BuildBoneItem(string slot, int year, string affix, string source, string passive)");
             Assert.DoesNotContain("CloneByFields", buildBody);      // 内联定制块已删（禁两处语义）
             Assert.DoesNotContain("m_icons", buildBody);
             Assert.Contains("TryRebuildItemVisual(data);", buildBody);

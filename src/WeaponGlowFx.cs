@@ -11,6 +11,8 @@ namespace DouluoDalu
     //    （体型倍率走 BeastScaleRules.TrueBodyVisualScaleFor = 1.0），视觉改为武器/实体防具覆武魂色光膜；
     //    **仅兽/Boss 保留 ×1.3 放大（视觉零改动）**。
     //  - 仅本地可见：本文件**零 ZDO / 零 RPC / 零 CoopSync 新增**，联机队友看到光膜归后续波。
+    //    2026-12-30 A2 拍板：队友可见已实装——零新 RPC / 零新 ZDO 键，复用既有 4Hz 玩家视觉镜像
+    //    （dd_vis_morph / SoulId），远端玩家走本文件独立的多份登记表 s_remote（本地单例语义 s_entries 零改动）。
     //  - 无 cfg 键：强度唯一真源 BeastScaleRules.WeaponGlowEmissionIntensity（Core 常量单源）。
     //
     // 材质纪律（硬约束）：
@@ -47,6 +49,21 @@ namespace DouluoDalu
         private static readonly HashSet<string> s_warnedNoArmorMesh = new HashSet<string>(StringComparer.Ordinal);
         private static readonly HashSet<string> s_warnedShaders = new HashSet<string>(StringComparer.Ordinal);
         private static int s_ownerId;
+
+        // ---------- 2026-12-30 A2（队友可见）：远端玩家独立登记表 ----------
+        // 本地玩家仍用单例 s_entries / s_ownerId（行为零改动）；远端按 Player.GetInstanceID() 多份登记。
+        // 零新 RPC / 零新 ZDO 键：判据由 Core WeaponGlowRemoteRules 读既有视觉镜像，宿主在 CoopSyncManager 4Hz 循环调用 SyncRemote。
+        private sealed class RemoteSlot
+        {
+            public Player Owner;
+            public string SoulId = "";
+            public readonly List<Entry> Entries = new List<Entry>();
+            public readonly List<int> SampleLast = new List<int>();
+        }
+
+        private static readonly Dictionary<int, RemoteSlot> s_remote = new Dictionary<int, RemoteSlot>();
+        private static readonly List<Renderer> s_remoteScan = new List<Renderer>();
+        private static readonly List<int> s_remoteSampleCur = new List<int>();
 
         /// <summary>当前是否已贴光膜（TickTrueBody 无真身态时据此判断是否需兜底清场）。</summary>
         public static bool Active { get { return s_entries.Count > 0; } }
@@ -137,6 +154,204 @@ namespace DouluoDalu
             s_entries.Clear();
             s_sampleLast.Clear();
             s_ownerId = 0;
+        }
+
+        // ================================================================================================
+        // 2026-12-30 A2（队友可见）：远端玩家光膜（独立登记表，不碰本地 s_entries / s_sampleLast）
+        //   条件：Core WeaponGlowRemoteRules.ShouldGlow(soulId, morphMode, isDead)
+        //     = 活着 ∧ MorphMode >= 2（武魂真身）∧ SoulId 属器/辅助档（BeastScaleRules.IsVesselArchetype）
+        //   调用：CoopSyncManager.TickVisualMirror 4Hz 逐远端玩家调用；离场/退世界由宿主清场。
+        // ================================================================================================
+
+        /// <summary>
+        /// 远端玩家光膜同步（4Hz 视觉镜像拍子调用，幂等）：应发光 ⇒ 维护该玩家的光膜集；否则清场。
+        /// 引用失效重建口径同本地 Tick（换玩家对象 / 换武魂 / 挂点或防具采样变化 / 渲染器失配 ⇒ 重建）。
+        /// 绝不抛异常；零新 RPC / 零新 ZDO 键。
+        /// </summary>
+        public static void SyncRemote(Player remote, PlayerVisualState state)
+        {
+            if (remote == null) return;
+            int pid = remote.GetInstanceID();
+            string soulId = state != null ? (state.SoulId ?? "") : "";
+            int morphMode = state != null ? state.MorphMode : 0;
+            if (!WeaponGlowRemoteRules.ShouldGlow(soulId, morphMode, remote.IsDead()))
+            {
+                ClearRemote(pid);
+                return;
+            }
+            RemoteSlot slot;
+            if (!s_remote.TryGetValue(pid, out slot))
+            {
+                slot = new RemoteSlot();
+                s_remote[pid] = slot;
+                ApplyRemote(slot, remote, soulId);
+                return;
+            }
+            if (!ReferenceEquals(slot.Owner, remote) || !string.Equals(slot.SoulId, soulId, StringComparison.Ordinal))
+            {
+                ApplyRemote(slot, remote, soulId);
+                return;
+            }
+            if (!RemoteSetUnchanged(remote, slot))
+            {
+                ApplyRemote(slot, remote, soulId);
+                return;
+            }
+            if (slot.Entries.Count == 0) return;
+            if (!RemoteStillApplied(slot)) ApplyRemote(slot, remote, soulId);
+        }
+
+        /// <summary>远端某玩家不再应发光 / 离场：还原并销毁该玩家的克隆材质（无该玩家登记时 O(1) 早退）。</summary>
+        public static void ClearRemote(int pid)
+        {
+            RemoteSlot slot;
+            if (!s_remote.TryGetValue(pid, out slot)) return;
+            RestoreSlot(slot);
+            s_remote.Remove(pid);
+        }
+
+        /// <summary>退世界清场（CoopSyncManager.ResetOnExitWorld）：还原全部远端光膜，不动本地单例。</summary>
+        public static void ClearRemoteAll()
+        {
+            if (s_remote.Count == 0) return;
+            var slots = new List<RemoteSlot>(s_remote.Values);
+            s_remote.Clear();
+            for (int i = 0; i < slots.Count; i++) RestoreSlot(slots[i]);
+        }
+
+        /// <summary>兜底清扫：不在当前在场集合里的远端登记全部还原（防远端玩家对象被直接销毁后残留克隆材质）。</summary>
+        public static void ClearRemoteAbsent(HashSet<int> activeIds, int localId)
+        {
+            if (s_remote.Count == 0) return;
+            List<int> stale = null;
+            foreach (var kv in s_remote)
+            {
+                if (kv.Key == localId) continue;
+                if (activeIds != null && activeIds.Contains(kv.Key)) continue;
+                if (stale == null) stale = new List<int>();
+                stale.Add(kv.Key);
+            }
+            if (stale == null) return;
+            for (int i = 0; i < stale.Count; i++) ClearRemote(stale[i]);
+        }
+
+        /// <summary>当前远端光膜登记数（诊断/探针用；本地逻辑仍读 <see cref="Active"/>）。</summary>
+        public static int RemoteSlotCount { get { return s_remote.Count; } }
+
+        private static void ApplyRemote(RemoteSlot slot, Player remote, string soulId)
+        {
+            if (slot == null || remote == null) return;
+            RestoreSlot(slot);
+            slot.Owner = remote;
+            slot.SoulId = soulId ?? "";
+            s_remoteScan.Clear();
+            // 远端玩家读不到对方背包 customData（dd_soulbound 未同步）⇒ 不做魂绑过滤，直接收双手挂点：
+            // 器/辅助档真身期按装备纪律手持的就是魂绑武器/工具；防具收集与本地同一白名单（独立静默版，不串本地日志键）。
+            VisEquipment vis = BeastMorph.GetVisEquipment(remote);
+            if (vis != null)
+            {
+                CollectMount(vis.m_rightHand, s_remoteScan);
+                CollectMount(vis.m_leftHand, s_remoteScan);
+            }
+            CollectRemoteArmorRenderers(remote, s_remoteScan);
+            if (s_remoteScan.Count > 0)
+            {
+                Color glow = GlowColorFor(slot.SoulId);
+                for (int i = 0; i < s_remoteScan.Count; i++)
+                {
+                    Entry entry = BuildEntry(s_remoteScan[i], glow);
+                    if (entry != null) slot.Entries.Add(entry);
+                }
+            }
+            BuildRemoteSample(remote, slot.SampleLast, slot.Entries);
+        }
+
+        private static void RestoreSlot(RemoteSlot slot)
+        {
+            if (slot == null) return;
+            for (int i = 0; i < slot.Entries.Count; i++) Restore(slot.Entries[i]);
+            slot.Entries.Clear();
+            slot.SampleLast.Clear();
+            slot.Owner = null;
+        }
+
+        private static bool RemoteStillApplied(RemoteSlot slot)
+        {
+            if (slot == null) return false;
+            for (int i = 0; i < slot.Entries.Count; i++)
+            {
+                Entry entry = slot.Entries[i];
+                if (entry == null || entry.Renderer == null) return false;
+                Material expectFirst = entry.Applied != null && entry.Applied.Length > 0 ? entry.Applied[0] : null;
+                if (!ReferenceEquals(entry.Renderer.sharedMaterial, expectFirst)) return false;
+            }
+            return true;
+        }
+
+        private static bool RemoteSetUnchanged(Player remote, RemoteSlot slot)
+        {
+            BuildRemoteSample(remote, s_remoteSampleCur, slot.Entries);
+            if (s_remoteSampleCur.Count != slot.SampleLast.Count) return false;
+            for (int i = 0; i < s_remoteSampleCur.Count; i++)
+            {
+                if (s_remoteSampleCur[i] != slot.SampleLast[i]) return false;
+            }
+            return true;
+        }
+
+        private static void BuildRemoteSample(Player remote, List<int> into, List<Entry> entries)
+        {
+            into.Clear();
+            VisEquipment vis = BeastMorph.GetVisEquipment(remote);
+            if (vis != null)
+            {
+                AddMountSample(vis.m_rightHand, into);
+                AddMountSample(vis.m_leftHand, into);
+            }
+            else
+            {
+                into.Add(0);
+            }
+            AddMountSample(FindVisualRoot(remote), into);
+            AddEntriesSampleFor(entries, into);
+        }
+
+        private static void AddEntriesSampleFor(List<Entry> entries, List<int> into)
+        {
+            into.Add(entries != null ? entries.Count : 0);
+            if (entries == null) return;
+            for (int i = 0; i < entries.Count; i++)
+            {
+                Entry e = entries[i];
+                if (e == null || e.Renderer == null)
+                {
+                    into.Add(-2);
+                    continue;
+                }
+                into.Add(e.Renderer.GetInstanceID());
+                into.Add(e.Renderer.gameObject != null && e.Renderer.gameObject.activeInHierarchy ? 1 : 0);
+            }
+        }
+
+        // 远端防具收集（静默版）：与本地 CollectArmorRenderers 同一白名单/黑名单（共用 IsArmorCandidate /
+        // IsModOwned / FindVisualRoot），仅少了「用本地 s_ownerId 记账的一次性诊断日志」——不串本地日志去重键。
+        // （本地集实现体被 TrueBodyGlowTests 源码锁按原名/原签名锁住，故不合并为单一工厂。）
+        private static void CollectRemoteArmorRenderers(Player player, List<Renderer> into)
+        {
+            Transform visual = FindVisualRoot(player);
+            if (visual == null) return;
+            Renderer[] rs = visual.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < rs.Length; i++)
+            {
+                Renderer r = rs[i];
+                if (r == null) continue;
+                if (r.GetComponentInParent<DdMorphPart>() != null) continue;
+                if (IsModOwned(r.gameObject)) continue;
+                if (!IsArmorCandidate(r)) continue;
+                if (r.sharedMaterial == null) continue;
+                if (into.Contains(r)) continue;
+                into.Add(r);
+            }
         }
 
         // ---------- 应用侧 ----------

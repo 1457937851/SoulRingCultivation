@@ -10,6 +10,11 @@ namespace DouluoDalu
         public string Slot;      // head / torso / armL / armR / legL / legR
         public int Year;
         public string Affix = "";
+        // 2026-12-30 拍板：装备态也要带上「来源怪物 token」（同源 3 件套判据）与「自带被动 skill_id」（5% 魂骨被动）。
+        // 两者都源自魂骨物品 customData（dd_bone_src / dd_bone_passive），融合时由 AbsorbBone 抄进来；
+        // 旧档无这两列 ⇒ 空串（解析缺列回落 ""，行为与旧版一致）。
+        public string Source = "";
+        public string Passive = "";
 
         public string SlotName
         {
@@ -107,6 +112,9 @@ namespace DouluoDalu
                 int y;
                 b.Year = int.TryParse(f[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out y) ? y : 0;
                 b.Affix = f.Count > 2 ? f[2] : "";
+                // 第 4/5 列可选（旧档只有 3 列）：缺列 = 空串（不猜、不报错）
+                b.Source = f.Count > 3 ? f[3] : "";
+                b.Passive = f.Count > 4 ? f[4] : "";
                 if (b.Year > 0) list.Add(b);
             }
             return list;
@@ -118,9 +126,19 @@ namespace DouluoDalu
             var parts = new List<string>(list.Count);
             for (int i = 0; i < list.Count; i++)
             {
-                parts.Add(SoulSaveCodec.EscapeFieldPreserveComma(list[i].Slot)
+                string row = SoulSaveCodec.EscapeFieldPreserveComma(list[i].Slot)
                     + ":" + list[i].Year.ToString(CultureInfo.InvariantCulture)
-                    + ":" + SoulSaveCodec.EscapeFieldPreserveComma(list[i].Affix));
+                    + ":" + SoulSaveCodec.EscapeFieldPreserveComma(list[i].Affix);
+                // Source / Passive 只在非空时追加（空则整列不写 ⇒ 旧 3 列格式逐字节不变；
+                // Passive 非空而 Source 空时必须先补一个空 Source 占位列，否则列会错位）。
+                bool hasSource = !string.IsNullOrEmpty(list[i].Source);
+                bool hasPassive = !string.IsNullOrEmpty(list[i].Passive);
+                if (hasSource || hasPassive)
+                {
+                    row += ":" + SoulSaveCodec.EscapeFieldPreserveComma(list[i].Source ?? "");
+                    if (hasPassive) row += ":" + SoulSaveCodec.EscapeFieldPreserveComma(list[i].Passive);
+                }
+                parts.Add(row);
             }
             return string.Join(";", parts.ToArray());
         }

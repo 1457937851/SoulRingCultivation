@@ -165,7 +165,8 @@ namespace DouluoDalu.Tests
         {
             string codec = Src("src/Core/SoulSaveCodec.cs");
             string ringBody = SourceLockKit.ExtractMethodBody(codec, "public static void WriteRingItemData(IDictionary<string, string> customData, int year, string affixCsv)");
-            string boneBody = SourceLockKit.ExtractMethodBody(codec, "public static void WriteBoneItemData(IDictionary<string, string> customData, string slot, int year, string affix, string source = \"\")");
+            // 2026-12-30：WriteBoneItemData 多带可选参 string passive = ""（魂骨自带被动 dd_bone_passive）——锚点随签名同步，断言一字未改。
+            string boneBody = SourceLockKit.ExtractMethodBody(codec, "public static void WriteBoneItemData(IDictionary<string, string> customData, string slot, int year, string affix, string source = \"\", string passive = \"\")");
             Assert.Contains("ItemWorldStampRules.Stamp(customData);", ringBody);
             Assert.Contains("ItemWorldStampRules.Stamp(customData);", boneBody);
             Assert.Equal(2, CountOf(codec, "ItemWorldStampRules.Stamp("));

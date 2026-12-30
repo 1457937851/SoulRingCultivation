@@ -47,6 +47,9 @@ namespace DouluoDalu
             public Sprite BadgeBgSprite;
             public Image.Type BadgeBgType;
             public Color BadgeBgColor;
+            // 2026-12-30 第二批（魂骨被动/同源套装 UI）：右上角来源角标 + 6 同源强化徽章
+            public TMP_Text SourceBadge;
+            public TMP_Text EnhanceBadge;
         }
 
         // ---------- 常驻左区 ----------
@@ -82,6 +85,11 @@ namespace DouluoDalu
         private RectTransform _appearanceRoot;
         private TMP_Text _boneSummaryText;
         private TMP_Text _hintText;
+        // 2026-12-30 第二批：魂骨页顶部同源区（样图 .scratch/mp-bone-passive-ui/mockup-boneui-1/2）
+        private Image _boneSynergyBg;
+        private TMP_Text _boneSynergyHeader;
+        private TMP_Text _boneSynergyBadge;
+        private TMP_Text _boneSynergyPicks;
         private RectTransform _bonesHost;
         private RectTransform _bonesContent;
         private readonly NativeBoneCard[] _boneCards = new NativeBoneCard[BoneCompareRules.MaxBoneSlots];
@@ -380,8 +388,23 @@ namespace DouluoDalu
                 new Vector2(12f, rowY + 22f), new Vector2(w - 24f, 16f), 10,
                 DdUiKit.NativePaletteLegacy.DimText, TextAnchor.MiddleLeft, false);
 
+            // 2026-12-30 第二批：同源套装区（标题＋强化徽章 / 各组抽选行；样图 mockup-boneui-1/2）
+            const float synH = 44f;
+            float synY = rowY + 42f;
+            _boneSynergyBg = DdUiKit.NewTopLeftImage(view, "BoneSynergyBg",
+                new Vector2(12f, synY), new Vector2(w - 24f, synH), DdUiKit.NativePaletteLegacy.CardGlassFill, false);
+            _boneSynergyHeader = CreateSingleLineTmp(view, "BoneSynergyHeader",
+                new Vector2(20f, synY + 4f), new Vector2(Mathf.Max(80f, w - 40f - 118f), 16f), 11,
+                DdUiKit.NativePaletteLegacy.Gold, TextAnchor.MiddleLeft, TextOverflowModes.Ellipsis);
+            _boneSynergyBadge = CreateSingleLineTmp(view, "BoneSynergyBadge",
+                new Vector2(w - 136f, synY + 4f), new Vector2(116f, 16f), 11,
+                DdUiKit.NativePaletteLegacy.Accent, TextAnchor.MiddleRight, TextOverflowModes.Ellipsis);
+            _boneSynergyPicks = CreateSingleLineTmp(view, "BoneSynergyPicks",
+                new Vector2(20f, synY + 23f), new Vector2(w - 40f, 16f), 10,
+                DdUiKit.NativePaletteLegacy.Good, TextAnchor.MiddleLeft, TextOverflowModes.Ellipsis);
+
             // 下半区：原生暗石金框魂骨六部详情卡（3×2，窄屏自动 2×3）
-            float topH = rowY + 44f;
+            float topH = synY + synH + 4f;
             DdUiKit.NativeDivider(view, "BonesDivider", new Vector2(12f, topH - 2f), w - 24f, DdUiKit.UiSkinPalette.Legacy);
             _bonesHost = DdUiKit.NewRect(view, "BonesHost", Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f));
             _bonesHost.offsetMin = Vector2.zero;
@@ -468,7 +491,9 @@ namespace DouluoDalu
             }
 
             float textX = 6f + slotSize + 5f;
-            float textW = Mathf.Max(24f, size.x - textX - 4f);
+            // 2026-12-30 第二批：右上角预留角标宽度（来源角标 / 强化徽章），字段文字相应收窄防叠字
+            float badgeW = Mathf.Min(96f, size.x * 0.40f);
+            float textW = Mathf.Max(24f, size.x - textX - badgeW - 8f);
             int nameFont = Mathf.RoundToInt(Mathf.Clamp(12f * scale, 10f, 12f));
             int yearFont = Mathf.RoundToInt(Mathf.Clamp(11f * scale, 10f, 11f));
             card.NameLabel = CreateSingleLineTmp(card.Root, "Name",
@@ -477,6 +502,12 @@ namespace DouluoDalu
             card.YearLabel = CreateSingleLineTmp(card.Root, "Year",
                 new Vector2(textX, 20f), new Vector2(textW, 16f), yearFont,
                 DdUiKit.NativePaletteLegacy.BodyText, TextAnchor.MiddleLeft, TextOverflowModes.Overflow);
+            card.SourceBadge = CreateSingleLineTmp(card.Root, "SourceBadge",
+                new Vector2(size.x - badgeW - 4f, 4f), new Vector2(badgeW, 14f), 9,
+                DdUiKit.NativePaletteLegacy.Gold, TextAnchor.MiddleRight, TextOverflowModes.Ellipsis);
+            card.EnhanceBadge = CreateSingleLineTmp(card.Root, "EnhanceBadge",
+                new Vector2(size.x - badgeW - 4f, 19f), new Vector2(badgeW, 14f), 9,
+                DdUiKit.NativePaletteLegacy.Accent, TextAnchor.MiddleRight, TextOverflowModes.Ellipsis);
 
             float divY = 5f + slotSize + 4f;
             Color fw = DdUiKit.NativePaletteLegacy.FrameWeak;
@@ -754,8 +785,11 @@ namespace DouluoDalu
                 // 常驻左区交互提示
                 SetTmp(_hintText, LeftHintLabel());
 
-                // 右区下半部：6 张原生暗石金框魂骨详情卡 + 一键融合
-                RefreshBoneCards(p, soul, equipped);
+                // 右区下半部：6 张原生暗石金框魂骨详情卡 + 一键融合（2026-12-30 第二批：同源区/角标/自带被动行）
+                var synergyGroups = BonePassiveRuntime.EvaluateEquippedSameSource(soul);
+                var boneCtx = PassiveRuntime.BuildContext(p, soul, Time.time < soul.TrueBodyUntil);
+                RefreshBoneSynergy(synergyGroups, boneCtx);
+                RefreshBoneCards(p, soul, equipped, synergyGroups, boneCtx);
             }
             catch (Exception e)
             {
@@ -763,10 +797,35 @@ namespace DouluoDalu
             }
         }
 
-        private void RefreshBoneCards(Player p, SoulState soul, List<BoneEntry> equipped)
+        // 顶部同源区刷新（标题 / 强化徽章 / 各组抽选行；文案单源 Core BonePassiveText）
+        private void RefreshBoneSynergy(List<BoneSourceGroup> groups, PassiveContext ctx)
+        {
+            bool hasGroups = groups != null && groups.Count > 0;
+            SetTmp(_boneSynergyHeader, BonePassiveText.BandHeader(groups));
+            if (_boneSynergyHeader != null)
+            {
+                _boneSynergyHeader.color = DdUiKit.K(hasGroups
+                    ? DdUiKit.NativePaletteLegacy.Gold
+                    : DdUiKit.NativePaletteLegacy.DimText);
+            }
+            SetTmp(_boneSynergyBadge, BonePassiveText.BandBadge(groups));
+            SetTmp(_boneSynergyPicks, BonePassiveText.BandPicks(groups, BonePassiveRuntime.ResolveSourceDisplayName, ctx));
+        }
+
+        private void RefreshBoneCards(Player p, SoulState soul, List<BoneEntry> equipped,
+            List<BoneSourceGroup> synergyGroups, PassiveContext boneCtx)
         {
             var snapshots = CraftingTabBoneView.BuildSnapshots(p, soul);
             bool haveEmptySlot = CraftingTabBoneView.HasEmptySlot(p);
+            // 6 块全同源（超额）的来源 token：该来源的 6 张卡加「强化 ×1.5」徽章与金边
+            string enhancedSource = "";
+            if (synergyGroups != null)
+            {
+                for (int g = 0; g < synergyGroups.Count; g++)
+                {
+                    if (synergyGroups[g] != null && synergyGroups[g].Enhanced) enhancedSource = synergyGroups[g].SourceToken;
+                }
+            }
 
             for (int i = 0; i < BoneCompareRules.MaxBoneSlots; i++)
             {
@@ -778,11 +837,15 @@ namespace DouluoDalu
                 bool upgrade = BoneCompareRules.CanUpgrade(snap);
                 float cd = SoulBone.SlotCooldown(slot);
 
+                bool enhancedCard = e != null && enhancedSource.Length > 0
+                    && string.Equals(e.Source, enhancedSource, StringComparison.Ordinal);
                 if (card.Frame != null)
                 {
-                    Color frameColor = upgrade
-                        ? DdUiKit.NativePaletteLegacy.FrameHi
-                        : (e != null ? DdUiKit.NativePaletteLegacy.FrameStrong : DdUiKit.NativePaletteLegacy.FrameWeak);
+                    Color frameColor = enhancedCard
+                        ? DdUiKit.NativePaletteLegacy.Gold
+                        : (upgrade
+                            ? DdUiKit.NativePaletteLegacy.FrameHi
+                            : (e != null ? DdUiKit.NativePaletteLegacy.FrameStrong : DdUiKit.NativePaletteLegacy.FrameWeak));
                     card.Frame.color = DdUiKit.K(DdUiKit.WithAlpha(frameColor, DdUiKit.NativePaletteLegacy.GlassEdgeAlpha));
                 }
 
@@ -810,6 +873,18 @@ namespace DouluoDalu
 
                 SetTmp(card.NameLabel, SoulBone.SlotName(slot));
 
+                // 2026-12-30 第二批：右上角来源角标（同源·来源名）+ 6 同源强化徽章
+                if (e != null)
+                {
+                    SetTmp(card.SourceBadge, BonePassiveText.CardSourceBadge(e.Source, BonePassiveRuntime.ResolveSourceDisplayName));
+                    SetTmp(card.EnhanceBadge, enhancedCard ? L.T("bone_syn_over_badge") : "");
+                }
+                else
+                {
+                    SetTmp(card.SourceBadge, "");
+                    SetTmp(card.EnhanceBadge, "");
+                }
+
                 if (e != null)
                 {
                     SetTmp(card.YearLabel, RingArchiveRules.YearText(e.Year));
@@ -823,6 +898,14 @@ namespace DouluoDalu
                         e.DmgPct.ToString("0", CultureInfo.InvariantCulture));
                     string sp = BoneSpecial.DisplayCsv(e.Affix, e.Year);
                     if (sp.Length > 0) bonus += "\n" + sp;
+                    if (!string.IsNullOrEmpty(e.Passive))
+                    {
+                        PassiveSkillRowV2 prow;
+                        string passiveLine = PassiveRuntime.TryGetRow(e.Passive, out prow)
+                            ? BonePassiveText.CardPassiveLine(prow, e.Year, boneCtx)
+                            : L.F("bone_card_passive", e.Passive);
+                        if (passiveLine.Length > 0) bonus += "\n" + passiveLine;
+                    }
                     SetTmp(card.BonusLabel, bonus);
                     if (card.BonusLabel != null) card.BonusLabel.color = DdUiKit.K(DdUiKit.NativePaletteLegacy.Good);
                 }

@@ -456,6 +456,35 @@ namespace DouluoDalu
             player.m_flyFastSpeed = move.SpeedMps;
             player.SetRun(false);
             WriteMoveDir(player, ToVector3(move.Dir));
+            // A1（飞行冲刺耗体力）：W+Shift 冲刺档按原版 Player.CheckRun 同一公式扣体力（普通飞行不扣）。
+            if (TrueBodyFlightRules.IsSprinting(move)) DrainSprintStamina(player, move);
+        }
+
+        /// <summary>
+        /// A1（2026-12-30 尘拍板）：飞行冲刺扣体力。逐句对应反编译 <c>Player.CheckRun</c>（见 Core <see cref="TrueBodyFlightRules.SprintStaminaPerSecond"/>）：
+        /// 每秒消耗 = m_runStaminaDrain(10) × Lerp(1,0.5,跑步技能) × 装备移速修正 × 装备奔跑修正 × SE 修正 × Game.m_moveStaminaRate，
+        /// 本 tick 扣量再 × <c>Time.fixedDeltaTime</c>（本补丁挂在 UpdateMotion —— 由 FixedUpdate 以 fixedDeltaTime 调）。
+        /// 走 <c>player.UseStamina</c> ⇒ mod 的体力消耗折扣补丁（PatchPassiveUseStamina）同样生效，与地面跑步一致。
+        /// 体力耗尽：本函数照常扣到 0；下一 tick ResolveInput 的 <c>CanSprint(..., HaveStamina())</c> 看到没体力
+        /// ⇒ 冲刺档作废、回落 13 m/s 普通飞行（照原版 CheckRun「UseStamina 后 HaveStamina() 为假就停跑」）。
+        /// 刻意不做：原版 CheckRun 的跑步技能升级与经验（本批只按拍板扣体力）。
+        /// </summary>
+        private static void DrainSprintStamina(Player player, TrueBodyFlightMove move)
+        {
+            float skillFactor = player.GetSkillFactor(Skills.SkillType.Run);
+            float perSecond = TrueBodyFlightRules.SprintStaminaPerSecond(skillFactor,
+                player.GetEquipmentMovementModifier(), player.GetEquipmentRunStaminaModifier());
+            // SE 修正（原版 m_seman.ModifyRunStaminaDrain(num2, ref num2, moveDir) 必须走原版这一句，
+            // 否则「湿身/缓降」等状态对奔跑体力消耗的修正会在飞行中缺席）。
+            var seman = player.GetSEMan();
+            if (seman != null && perSecond > 0f)
+            {
+                float drain = perSecond;
+                seman.ModifyRunStaminaDrain(perSecond, ref drain, ToVector3(move.Dir));
+                perSecond = drain > 0f ? drain : 0f;
+            }
+            float cost = TrueBodyFlightRules.SprintStaminaPerTick(perSecond, Game.m_moveStaminaRate, Time.fixedDeltaTime);
+            if (cost > 0f) player.UseStamina(cost);
         }
 
         private static void TickDescending(Player player, FlightState st)
@@ -508,7 +537,8 @@ namespace DouluoDalu
         {
             bool forward = ZInput.GetButton("Forward");
             bool backward = ZInput.GetButton("Backward");
-            bool run = ZInput.GetButton("Run");
+            // A1：没体力不能冲刺（照原版 CheckRun）—— 只压冲刺档，run=false ⇒ 回落普通飞行速度，不影响起飞/前进。
+            bool run = TrueBodyFlightRules.CanSprint(ZInput.GetButton("Run"), player.HaveStamina());
             float now = Time.time;
 
             // UI 占输入 / 引导根锁期间：交出移动权（原地悬停），判定源 = InputBlockedByUi（修正 3）。

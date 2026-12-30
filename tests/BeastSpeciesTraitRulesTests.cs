@@ -25,14 +25,24 @@ namespace DouluoDalu.Tests
             Assert.Equal(expected, actual);
         }
 
+        /// <summary>
+        /// 2026-12-30 尘拍板：带翅膀翼兽补一条坠落减伤物种被动 FallDmgReducePct 20（原 50% 方案取消）——
+        /// 这 4 只从「2 正面 + 1 负面 = 3 条」变为「3 正面 + 1 负面 = 4 条」；
+        /// B13 夜蝠（20）/ S04 冰霜龙母（28）原本已有不动；无翼的其余 4 只不加。
+        /// </summary>
+        private static readonly string[] s_wingedFallTraitAdded = { "B05", "B16", "B20", "B26" };
+
         [Fact]
         public void EverySoul_HasAtLeastOneBeneficialAndExactlyOneDownside()
         {
             foreach (string id in PhantomRules.KnownSoulIds)
             {
                 if (!(id.StartsWith("B", StringComparison.Ordinal) || id.StartsWith("S", StringComparison.Ordinal))) continue;
+                bool winged = s_wingedFallTraitAdded.Contains(id, StringComparer.Ordinal);
+                int maxTraits = winged ? 4 : 3;
+                int maxBeneficial = winged ? 3 : 2;
                 IReadOnlyList<SpeciesTraitSpec> specs = BeastSpeciesTraitRules.TraitsFor(id);
-                Assert.True(specs.Count >= 2 && specs.Count <= 3, id + " 特质条数应在 2~3（1~2 正面 + 1 负面）：" + specs.Count);
+                Assert.True(specs.Count >= 2 && specs.Count <= maxTraits, id + " 特质条数应在 2~" + maxTraits + "（含 1 负面）：" + specs.Count);
 
                 int beneficial = 0;
                 int downside = 0;
@@ -42,8 +52,20 @@ namespace DouluoDalu.Tests
                     else downside++;
                 }
                 Assert.True(beneficial >= 1, id + " 缺少正面特质");
-                Assert.True(beneficial <= 2, id + " 正面特质超过 2 条：" + beneficial);
+                Assert.True(beneficial <= maxBeneficial, id + " 正面特质超过 " + maxBeneficial + " 条：" + beneficial);
                 Assert.Equal(1, downside);   // 恰好 1 条小负面：不允许任何一只「全正面」
+
+                // 只有这批拍板白名单允许 4 条 / 3 正面（防以后靠改白名单变相全正面）。
+                if (specs.Count == 4 || beneficial == 3) Assert.True(winged, id + " 不在翼兽白名单却超过 3 条 / 2 正面");
+            }
+            // 白名单本身必须是 4 只，且每只真的带 FallDmgReducePct 20（拍板值）。
+            Assert.Equal(4, s_wingedFallTraitAdded.Length);
+            foreach (string id in s_wingedFallTraitAdded)
+            {
+                IReadOnlyList<SpeciesTraitSpec> specs = BeastSpeciesTraitRules.TraitsFor(id);
+                SpeciesTraitSpec fall = specs.Single(s => s.Stat == StatusStat.FallDmgReducePct);
+                Assert.Equal(20f, fall.Value, 3);
+                Assert.True(BeastSpeciesTraitRules.IsBeneficial(fall.Stat, fall.Value));
             }
         }
 

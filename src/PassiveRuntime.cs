@@ -13,6 +13,9 @@ namespace DouluoDalu
     {
         public string CachedSkillsCsv;
         public string CachedSoulId;
+        // 2026-12-30 第二批：骨被动（conditional / event / aura / scope_tag）注入 entries 链路的缓存键——
+        // soul.Bones 变化（融合/剥离/读档）必须重建 entries，否则条件/光环触发读到旧集合。
+        public string CachedBones;
         public int CachedRegistryVersion = -1;
         public bool HasCachedEntries;
         public bool UsesV2;
@@ -375,6 +378,17 @@ namespace DouluoDalu
             return false;
         }
 
+        /// <summary>
+        /// 当前被动定义表全部行快照（内置 CSV 行 + 已注册的自定义行）。给骨被动池枚举用
+        /// （<see cref="BonePassiveRules.EligiblePool"/> 会自己筛 + 按 SkillId 排序）。
+        /// 返回副本：调用方遍历期间表被改（热改库）不会抛。
+        /// </summary>
+        public static IReadOnlyList<PassiveSkillRowV2> AllPassiveRows()
+        {
+            EnsureOptionalCsvLoaded();
+            return new List<PassiveSkillRowV2>(s_defsBySkillId.Values);
+        }
+
         public static bool TryGetRow(LearnedSkill skill, out PassiveSkillRowV2 row)
         {
             EnsureOptionalCsvLoaded();
@@ -445,10 +459,12 @@ namespace DouluoDalu
             var st = soul.RuntimeState;
             string skillsCsv = soul.LearnedSkills ?? "";
             string soulId = soul.SoulId ?? "";
+            string bonesCsv = soul.Bones ?? "";
             if (st.HasCachedEntries
                 && st.CachedRegistryVersion == s_registryVersion
                 && string.Equals(st.CachedSkillsCsv, skillsCsv, StringComparison.Ordinal)
-                && string.Equals(st.CachedSoulId, soulId, StringComparison.Ordinal))
+                && string.Equals(st.CachedSoulId, soulId, StringComparison.Ordinal)
+                && string.Equals(st.CachedBones, bonesCsv, StringComparison.Ordinal))
             {
                 usesV2 = st.UsesV2;
                 return st.Entries;
@@ -457,6 +473,7 @@ namespace DouluoDalu
             st.Entries.Clear();
             st.CachedSkillsCsv = skillsCsv;
             st.CachedSoulId = soulId;
+            st.CachedBones = bonesCsv;
             st.CachedRegistryVersion = s_registryVersion;
             st.HasCachedEntries = true;
 
@@ -469,6 +486,8 @@ namespace DouluoDalu
                         st.Entries.Add(st.InjectedEntries[i]);
                     }
                 }
+                // 骨被动（非常驻通道）追加：与已学/注入被动同一 entries 链路
+                BonePassiveRuntime.AppendEntries(soul, st.Entries);
                 st.UsesV2 = true;
                 usesV2 = true;
                 return st.Entries;
@@ -500,6 +519,9 @@ namespace DouluoDalu
 
             // 已学被动全部命中 V2 行（或尚未学任何被动）时启用 V2 聚合；未注册行直接跳过（旧 PassiveNative 猜词已随工单 12 退场）
             st.UsesV2 = matchedCount > 0 || passiveCount == 0;
+            // 2026-12-30 第二批：骨被动（conditional / event / aura / scope_tag）注入 entries 链路——
+            // 常驻行不进这里（只写 bone:passive: 账本一次，防双算）。
+            BonePassiveRuntime.AppendEntries(soul, st.Entries);
             usesV2 = st.UsesV2;
             return st.Entries;
         }
@@ -631,6 +653,10 @@ namespace DouluoDalu
                 soul.PassiveAggregate = PassiveAggregateResult.Empty;
                 soul.Ledger.RemoveBySourcePrefix("passive:");
             }
+
+            // 魂骨派生被动（2026-12-30 拍板）：随被动整体重算一起刷新（死亡重生 / 退世界重进 / 换魂后
+            // 账本被清空的场景靠这里补回；先清后写幂等，与 RefreshBoneBonus 的调用重复无害）。
+            BonePassiveRuntime.Sync(soul);
 
             if (matchingPlayer != null)
             {

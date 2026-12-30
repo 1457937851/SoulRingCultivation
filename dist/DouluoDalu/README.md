@@ -66,8 +66,11 @@
 六部位魂骨（头/躯干/双臂/双腿），由高年份怪物掉落，按 **H** 融合、可剥离。年份越高加成越高。
 
 - 每块 +4% 伤害 +4% 生命，另有全抗/魂力/移速/吸血/元素伤害等特殊词条。
-- 万年 3%、十万年必掉、精英「魂兽王」10%。
-- 六部位独立记录与穿戴，当前无套装效果。
+- 掉骨率：万年档 3%、十万年+ 必掉、精英「魂兽王」（精英 + 词缀 3~4 条）10%。
+  - **灰烬之地 / 极北之地例外**：这两地普通怪 **3%**、精英 **100%**——怪物年份虽高，但普通怪**不是必掉**（设计上避免后期魂骨泛滥）。
+- **魂骨自带被动**：每次掉魂骨（不论年份）有 **5%** 概率自带 1 条被动（从全被动池随机抽，排除真身联动型；装备生效、卸下失效）。
+- **同源套装**：装备中来自同一只怪（同源）的魂骨凑到 **3 块以上** → 触发该来源对应武魂的被动（按来源固定，不随穿脱变化）；**3+3 两组**各 1 条（共 2 条）；**6 块全同源**抽 2 条不同的且数值 **×1.5 强化**（同源被动最多 2 条，在角色页魂骨页与魂骨物品 tooltip 上都能看到）。
+- 六部位独立记录与穿戴，没有 6 部位套装效果。
 
 ![角色页：魂骨页](images/soulbones.png)
 
@@ -86,6 +89,22 @@
 - 生命/伤害随年份对数增长，体型同步放大。
 - 20 条词缀随机附加，精英额外多 1–2 条，更强更硬。
 - 精英怪（默认 1%）年份更高、掉落更好，是越级发育的主要目标。
+
+### 各地怪物年份分布（默认配置）
+
+| 地区 | 普通怪年份 | 精英怪年份 |
+|---|---:|---:|
+| 青青草原 | 10–400 | 500–900 |
+| 黑森林 | 400–1,200 | 1,500–2,500 |
+| 沼泽 | 1,200–4,000 | 5,000–8,000 |
+| 高山 | 4,000–12,000 | 15,000–25,000 |
+| 平原 | 12,000–20,000 | 25,000–45,000 |
+| 迷雾之地 | 20,000–80,000 | 90,000–150,000 |
+| 灰烬之地 | 80,000–300,000 | 350,000–600,000 |
+| 极北之地 | 300,000–450,000 | 500,000–1,500,000 |
+| 海洋 | 12,000–20,000 | 25,000–35,000 |
+
+- 掷年偏向低年份（越靠近区间下限越常见）；精英出现率默认 1%，精英另用「精英年份」区间。
 
 <details>
 <summary>查看全部 20 条词缀效果</summary>
@@ -234,8 +253,11 @@ Pre-plan which skill each of your 9 skill slots will grant when you absorb a rin
 Six-part soul bones (head/torso/arms/legs) drop from high-year monsters; fuse with **H**, removable at will. Higher years mean bigger bonuses.
 
 - Each piece gives +4% damage and +4% health, plus special mods like all-resistance, spirit, move speed, lifesteal, or elemental damage.
-- Drop rates: 3% at ten-thousand years, guaranteed at hundred-thousand years, 10% from elite "soul-beast kings".
-- Each slot is tracked and equipped independently; no set bonus yet.
+- Drop rates: 3% at ten-thousand years, guaranteed at hundred-thousand years and above, 10% from elite "soul-beast kings" (elite with 3–4 affixes).
+  - **Ashlands / Deep North exception**: normal monsters 3%, elites 100% — despite their high years, normal monsters are **not** guaranteed to drop a bone (by design, so late-game bones don't flood).
+- **Innate passive**: every bone drop (any year) has a 5% chance to carry one random passive (drawn from the full passive pool except true-body-link passives; active while equipped).
+- **Same-source set**: equip 3+ bones from the same source monster → grants that source spirit's passive (fixed per source). Two groups of 3+ each grant 1 passive (2 total); 6 bones from one source grant 2 distinct passives with values boosted ×1.5 (at most 2 same-source passives; shown on the soul bone page and item tooltips).
+- Each slot is tracked and equipped independently; no 6-part set bonus.
 
 ![Character sheet: soul bone page](images/soulbones.png)
 
@@ -254,6 +276,22 @@ Monsters show a "year + affix" tag; higher years mean stronger monsters and bett
 - Health and damage scale logarithmically with year; size grows too.
 - 20 random affixes apply, elites get 1–2 extra and hit harder.
 - Elites (1% by default) carry higher years and better loot — your main leapfrog target.
+
+### Monster year ranges by biome (defaults)
+
+| Biome | Normal monsters | Elites |
+|---|---:|---:|
+| Meadows | 10–400 | 500–900 |
+| Black Forest | 400–1,200 | 1,500–2,500 |
+| Swamp | 1,200–4,000 | 5,000–8,000 |
+| Mountain | 4,000–12,000 | 15,000–25,000 |
+| Plains | 12,000–20,000 | 25,000–45,000 |
+| Mistlands | 20,000–80,000 | 90,000–150,000 |
+| Ashlands | 80,000–300,000 | 350,000–600,000 |
+| Deep North | 300,000–450,000 | 500,000–1,500,000 |
+| Ocean | 12,000–20,000 | 25,000–35,000 |
+
+- Rolls skew toward the lower end of each range; elites (1% chance) use their own higher range.
 
 <details>
 <summary>View all 20 affix effects</summary>

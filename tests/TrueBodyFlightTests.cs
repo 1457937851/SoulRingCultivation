@@ -688,6 +688,124 @@ namespace DouluoDalu.Tests
             Assert.Contains("BodyField == null", wake);
         }
 
+        // ---------- A1（2026-12-30 尘拍板）：飞行冲刺耗体力 — 原版 Player.CheckRun 同公式 ----------
+
+        [Theory]
+        // skillFactor 0 / 0.5 / 1 对应原版 Mathf.Lerp(1, 0.5, sf) = 1 / 0.75 / 0.5，乘 m_runStaminaDrain(=10)
+        [InlineData(0f, 0f, 0f, 10f)]
+        [InlineData(0.5f, 0f, 0f, 7.5f)]
+        [InlineData(1f, 0f, 0f, 5f)]
+        // 装备移速修正：num -= num * moveMod
+        [InlineData(0f, 0.2f, 0f, 8f)]
+        // 装备奔跑修正：num += num * runMod（×移速修正之后再乘）
+        [InlineData(0f, 0f, 0.1f, 11f)]
+        [InlineData(1f, 0.2f, 0.1f, 4.4f)]   // 5 × 0.8 × 1.1 = 4.4
+        public void SprintStaminaPerSecond_MatchesVanillaCheckRunFormula(float sf, float moveMod, float runMod, float expected)
+        {
+            // 行实现（与反编译 Player.CheckRun 逐句对应）：
+            //   num = m_runStaminaDrain * Mathf.Lerp(1, 0.5, sf)
+            //   num -= num * GetEquipmentMovementModifier()
+            //   num += num * GetEquipmentRunStaminaModifier()
+            float lerp = 1f + (0.5f - 1f) * sf;
+            float num = 10f * lerp;
+            num -= num * moveMod;
+            num += num * runMod;
+            Assert.Equal(num, TrueBodyFlightRules.SprintStaminaPerSecond(sf, moveMod, runMod), 4);
+            // 行内 InlineData 的 expected 只是人读对照（上一条已满足时再校验一次，防表写错）：
+            Assert.Equal(expected, TrueBodyFlightRules.SprintStaminaPerSecond(sf, moveMod, runMod), 3);
+        }
+
+        [Theory]
+        [InlineData(float.NaN, 0f, 0f, 10f)]              // 技能系数 NaN ⇒ 按 0 档（lerp=1）
+        [InlineData(float.PositiveInfinity, 0f, 0f, 10f)]
+        [InlineData(0f, float.NaN, 0f, 10f)]               // 装备修正 NaN ⇒ 当 0（不乘不动）
+        [InlineData(0f, 0f, float.NegativeInfinity, 10f)]
+        [InlineData(2f, 0f, 0f, 5f)]                        // sf > 1 钳到 1
+        [InlineData(-1f, 0f, 0f, 10f)]                      // sf < 0 钳到 0
+        [InlineData(0f, 2f, 0f, 0f)]                        // 减成负数 ⇒ 下限 0
+        [InlineData(0f, 0f, -5f, 0f)]                        // 同样下限 0
+        public void SprintStaminaPerSecond_NonFiniteAndOutOfRange_NeverGoesBad(float sf, float moveMod, float runMod, float expected)
+        {
+            float v = TrueBodyFlightRules.SprintStaminaPerSecond(sf, moveMod, runMod);
+            Assert.Equal(expected, v, 3);
+            Assert.True(TrueBodyFlightRules.IsFinite(v));
+            Assert.True(v >= 0f);
+        }
+
+        [Fact]
+        public void SprintStaminaPerTick_IsDrainTimesMoveRateTimesDt()
+        {
+            // 原版：UseStamina(dt * num2 * Game.m_moveStaminaRate)
+            Assert.Equal(10f * 1f * 0.02f, TrueBodyFlightRules.SprintStaminaPerTick(10f, 1f, 0.02f), 5);
+            Assert.Equal(10f * 2f * 0.02f, TrueBodyFlightRules.SprintStaminaPerTick(10f, 2f, 0.02f), 5);
+            Assert.Equal(0f, TrueBodyFlightRules.SprintStaminaPerTick(0f, 1f, 0.02f), 5);
+            Assert.Equal(0f, TrueBodyFlightRules.SprintStaminaPerTick(10f, 0f, 0.02f), 5);
+            Assert.Equal(0f, TrueBodyFlightRules.SprintStaminaPerTick(10f, 1f, 0f), 5);
+            Assert.Equal(0f, TrueBodyFlightRules.SprintStaminaPerTick(10f, 1f, -0.02f), 5);
+            Assert.Equal(0f, TrueBodyFlightRules.SprintStaminaPerTick(float.NaN, 1f, 0.02f), 5);
+            Assert.Equal(0f, TrueBodyFlightRules.SprintStaminaPerTick(10f, float.PositiveInfinity, 0.02f), 5);
+        }
+
+        [Fact]
+        public void IsSprinting_TrueOnlyForForwardPlusRunMove()
+        {
+            DdVec3 look = new DdVec3(1f, 0f, 0f);
+            DdVec3 fwd = new DdVec3(1f, 0f, 0f);
+            Assert.True(TrueBodyFlightRules.IsSprinting(
+                TrueBodyFlightRules.ResolveMove(look, fwd, forward: true, backward: false, run: true, onGround: false, sincePoweredSeconds: 0f)));
+            Assert.False(TrueBodyFlightRules.IsSprinting(
+                TrueBodyFlightRules.ResolveMove(look, fwd, forward: true, backward: false, run: false, onGround: false, sincePoweredSeconds: 0f)));
+            // 倒退 + 按 Shift 仍是倒退档（8 m/s）⇒ 不扣体力
+            Assert.False(TrueBodyFlightRules.IsSprinting(
+                TrueBodyFlightRules.ResolveMove(look, fwd, forward: false, backward: true, run: true, onGround: false, sincePoweredSeconds: 0f)));
+            // 悬停 / 缓降 ⇒ 不扣
+            Assert.False(TrueBodyFlightRules.IsSprinting(TrueBodyFlightMove.Hover));
+            Assert.False(TrueBodyFlightRules.IsSprinting(
+                TrueBodyFlightRules.ResolveMove(look, fwd, forward: false, backward: false, run: false, onGround: false, sincePoweredSeconds: 99f)));
+        }
+
+        [Fact]
+        public void CanSprint_RequiresBothRunInputAndStamina()
+        {
+            Assert.True(TrueBodyFlightRules.CanSprint(true, true));
+            Assert.False(TrueBodyFlightRules.CanSprint(true, false));   // 没体力不能冲刺 ⇒ 回落普通飞行
+            Assert.False(TrueBodyFlightRules.CanSprint(false, true));
+            Assert.False(TrueBodyFlightRules.CanSprint(false, false));
+        }
+
+        /// <summary>
+        /// 宿主调用点锁（A1）：Core 写了没人调 = 没实装。三条：
+        /// ① TickFlying 冲刺档才扣（普通飞行不扣）；② ResolveInput 用 CanSprint(…, HaveStamina()) 压冲刺档；
+        /// ③ DrainSprintStamina 真的走了原版四段（技能系数 / 装备修正 / SE ref 修正 / Game.m_moveStaminaRate）且用 UseStamina。
+        /// </summary>
+        [Fact]
+        public void SourceLock_SprintStaminaIsActuallyWiredInHost()
+        {
+            string source = ReadFlightHost();
+
+            string tick = StripComments(SliceMethod(source,
+                "private static void TickFlying(Player player, FlightState st)",
+                "private static void DrainSprintStamina(Player player, TrueBodyFlightMove move)"));
+            Assert.Contains("if (TrueBodyFlightRules.IsSprinting(move)) DrainSprintStamina(player, move);", tick);
+
+            string resolve = StripComments(SliceMethod(source,
+                "private static TrueBodyFlightMove ResolveInput(Player player, FlightState st)",
+                "// ---------- 内部工具 ----------"));
+            Assert.Contains("TrueBodyFlightRules.CanSprint(ZInput.GetButton(\"Run\"), player.HaveStamina())", resolve);
+
+            string drain = StripComments(SliceMethod(source,
+                "private static void DrainSprintStamina(Player player, TrueBodyFlightMove move)",
+                "private static void TickDescending(Player player, FlightState st)"));
+            Assert.Contains("TrueBodyFlightRules.SprintStaminaPerSecond(", drain);
+            Assert.Contains("player.GetSkillFactor(Skills.SkillType.Run)", drain);
+            Assert.Contains("player.GetEquipmentMovementModifier()", drain);
+            Assert.Contains("player.GetEquipmentRunStaminaModifier()", drain);
+            Assert.Contains("seman.ModifyRunStaminaDrain(", drain);
+            Assert.Contains("Game.m_moveStaminaRate", drain);
+            Assert.Contains("TrueBodyFlightRules.SprintStaminaPerTick(", drain);
+            Assert.Contains("player.UseStamina(cost)", drain);
+        }
+
         // ---------- 宿主源码读取 + 切片助手 ----------
 
         private static string ReadFlightHost()

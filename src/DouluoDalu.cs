@@ -2617,6 +2617,12 @@ namespace DouluoDalu
                     }
                 }
             }
+            // 魂骨派生被动（2026-12-30 拍板）：5% 自带被动 + 同源套装 ⇒ 按装备态重算并重写账本
+            // （前缀 bone:passive:，先清后写 ⇒ 卸下即失效）。纯规则在 Core BonePassiveRules，宿主接线在 BonePassiveRuntime。
+            BonePassiveRuntime.Sync(this);
+            // 2026-12-30 第二批：非常驻通道（conditional / event / aura / 带 scope_tag）走 PassiveRuntime.GetEntries
+            // 的 entries 链路 ⇒ 融合/剥离后必须失效 entries 缓存并重算一次（Refresh 内部会再调一次 Sync，幂等）。
+            PassiveRuntime.Refresh(this);
         }
 
         // 运行时状态（不存档）
@@ -3680,7 +3686,7 @@ namespace DouluoDalu
                 {
                     SoulRing.DropRing(info.Year, victim.transform.position, info.AffixCsv, killerPeerId, killerName);
                     SoulBone.DropBone(info.Year, victim.transform.position, victim.m_name, killerPeerId, killerName,
-                        info.Elite, Affix.FromCsv(info.AffixCsv).Count);
+                        info.Elite, Affix.FromCsv(info.AffixCsv).Count, RingContainerRules.IsLateBiomeKey(info.BiomeKey));
                     DouluoPlugin.Log.LogInfo("[Coop] Kill settled by owner: victim=" + victim.m_name + " year=" + info.Year + " killerPeer=" + killerPeerId + "(" + killerName + ")");
                 }
                 else

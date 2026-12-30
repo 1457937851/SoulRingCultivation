@@ -80,6 +80,13 @@ namespace DouluoDalu
 
         /// <summary>是否原地不动（方向零且速度非正）。</summary>
         public bool IsHover { get { return Dir.IsZero && SpeedMps <= 0f; } }
+
+        /// <summary>
+        /// 本 tick 是否处于 W+Shift 冲刺档（= 速度达到 <see cref="TrueBodyFlightRules.FlySprintMps"/>）。
+        /// A1（飞行冲刺耗体力）的单一判据：只有这一档扣体力，普通飞行（
+        /// <see cref="TrueBodyFlightRules.FlyBoostMps"/>）/ 倒退 / 缓降 / 悬停均不扣。
+        /// </summary>
+        public bool IsSprinting { get { return SpeedMps >= TrueBodyFlightRules.FlySprintMps; } }
     }
 
     /// <summary>
@@ -309,6 +316,73 @@ namespace DouluoDalu
             DdVec3 dirGlide = glide.Normalized3D();
             if (dirGlide.IsZero) return TrueBodyFlightMove.Hover;
             return new TrueBodyFlightMove(dirGlide, FlyGlideMps);
+        }
+
+        // ---------- A1（2026-12-30 尘拍板）：飞行冲刺耗体力 ----------
+        //
+        // 口径：真身飞行按 Shift 冲刺（run=true，FlySprintMps 24 m/s 档）时按原版跑步同一公式扣体力；
+        // 普通飞行（不按 Shift）不扣；没体力不能冲刺（回落普通飞行速度）。
+        //
+        // 原版公式（反编译 Player.CheckRun 实证，2026-12-30）：
+        //   float num  = Mathf.Lerp(1f, 0.5f, m_skills.GetSkillFactor(Skills.SkillType.Run));
+        //   float num2 = m_runStaminaDrain * num;          // m_runStaminaDrain 默认 10
+        //   num2 -= num2 * GetEquipmentMovementModifier();
+        //   num2 += num2 * GetEquipmentRunStaminaModifier();
+        //   m_seman.ModifyRunStaminaDrain(num2, ref num2, moveDir);   // ← ref 通道，留宿主
+        //   UseStamina(dt * num2 * Game.m_moveStaminaRate);
+        // 本 Core 负责「每秒消耗」+「本 tick 扣量」两段（纯算术，可离线直测）；
+        // SE 修正那一句（ref 参）留在宿主（src/TrueBodyFlight.cs DrainSprintStamina）。
+
+        /// <summary>原版 <c>Player.m_runStaminaDrain</c> 默认值（每秒）。</summary>
+        public const float RunStaminaDrainPerSecond = 10f;
+
+        /// <summary>
+        /// 冲刺档是否要扣体力（A1 单一判据） = 本 tick 真的处于冲刺档（<see cref="TrueBodyFlightMove.IsSprinting"/>）。
+        /// 宿主 TickFlying 只在它为真时扣体力。
+        /// </summary>
+        public static bool IsSprinting(TrueBodyFlightMove move)
+        {
+            return move.IsSprinting;
+        }
+
+        /// <summary>
+        /// 没体力不能冲刺（照原版 <c>Player.CheckRun</c>：<c>UseStamina</c> 后 <c>!HaveStamina()</c> ⇒ 本 tick 跑不起来）。
+        /// 宿主 ResolveInput 用它压 run 输入 ⇒ 回落普通飞行（<see cref="FlyBoostMps"/>）。
+        /// </summary>
+        public static bool CanSprint(bool runInput, bool hasStamina)
+        {
+            return runInput && hasStamina;
+        }
+
+        /// <summary>
+        /// 原版跑步的每秒体力消耗（上面公式前三行逐字照抄；SE 修正那句 ref 调用留在宿主）。
+        /// 非有限入参一律按 0 处理（NaN/±Inf 不得写进体力）；结果下限 0。
+        /// </summary>
+        public static float SprintStaminaPerSecond(float runSkillFactor, float equipmentMovementModifier,
+            float equipmentRunStaminaModifier)
+        {
+            float sf = IsFinite(runSkillFactor) ? (runSkillFactor < 0f ? 0f : (runSkillFactor > 1f ? 1f : runSkillFactor)) : 0f;
+            // Mathf.Lerp(1f, 0.5f, sf) = 1 + (0.5 - 1) * sf
+            float skillMul = 1f + (0.5f - 1f) * sf;
+            float drain = RunStaminaDrainPerSecond * skillMul;
+            float moveMod = IsFinite(equipmentMovementModifier) ? equipmentMovementModifier : 0f;
+            float runMod = IsFinite(equipmentRunStaminaModifier) ? equipmentRunStaminaModifier : 0f;
+            drain -= drain * moveMod;
+            drain += drain * runMod;
+            return drain > 0f ? drain : 0f;
+        }
+
+        /// <summary>
+        /// 单个物理 tick 的扣量 = <paramref name="staminaPerSecond"/> × Game.m_moveStaminaRate × dt
+        /// （原版 <c>UseStamina(dt * num2 * Game.m_moveStaminaRate)</c>）。
+        /// 非有限 / 非正值一律 0（绝不把脏值交给 UseStamina）。
+        /// </summary>
+        public static float SprintStaminaPerTick(float staminaPerSecond, float moveStaminaRate, float dt)
+        {
+            if (!IsFinite(staminaPerSecond) || !IsFinite(moveStaminaRate) || !IsFinite(dt)) return 0f;
+            if (staminaPerSecond <= 0f || moveStaminaRate <= 0f || dt <= 0f) return 0f;
+            float v = staminaPerSecond * moveStaminaRate * dt;
+            return IsFinite(v) && v > 0f ? v : 0f;
         }
 
         // ---------- 有限性工具 ----------

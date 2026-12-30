@@ -447,6 +447,8 @@ namespace DouluoDalu
             s_auditedMissingVisualDefs.Clear();
             ClearAllOrbitRings();
             BeastMorph.ClearAllRemote();
+            // 2026-12-30 A2（队友可见）：退世界还原全部远端玩家武器光膜（不动本地单例）
+            WeaponGlowFx.ClearRemoteAll();
             SpiritRingFloat.ResetAll();
             SpiritPhantom.ResetAll();
             DdAttackSlow.ClearAll();
@@ -2324,6 +2326,9 @@ namespace DouluoDalu
                         // A05：远端换装补染（VisEquipment 换装钩子打标记，这里 4Hz 消费；无标记 O(1) 早退不做遍历，
                         // 有标记只补未染色的新 renderer。与上面飞行位互不读写，独立顺序调用）。
                         BeastTintFx.DrainPendingFor(p, BeastTintRules.IsTintModeActive(state.MorphMode >= 1, state.MorphMode >= 2));
+                        // A2（2026-12-30 尘拍板）：器/辅助真身队友可见武器光膜——复用本拍 state（dd_vis_morph + SoulId，
+                        // 零新 RPC / 零新 ZDO 键）；判据单源 Core WeaponGlowRemoteRules.ShouldGlow，不符合则内部清场。
+                        WeaponGlowFx.SyncRemote(p, state);
                     }
                 }
 
@@ -2340,6 +2345,8 @@ namespace DouluoDalu
                     s_trueBodyHaloEndAt.Remove(stale[i]);
                     s_trueBodyHaloMorphSeen.Remove(stale[i]);
                     BeastMorph.PurgeRemote(stale[i]);
+                    // 2026-12-30 A2：离场/退场的远端玩家光膜同步清场（还原克隆材质）
+                    WeaponGlowFx.ClearRemote(stale[i]);
                 }
 
                 // 工单 01 遗留 #1 收口：清理不再只锚定魂环字典。0 环远端玩家（无任何魂环记录）离场时，
@@ -2352,7 +2359,11 @@ namespace DouluoDalu
                 {
                     if (activeIds.Contains(trackedId) || trackedId == localId) continue;
                     BeastMorph.PurgeRemote(trackedId);
+                    // 2026-12-30 A2：同循环兼清远端玩家光膜（保证 0 环/瞬间离场也不遗留克隆材质）
+                    WeaponGlowFx.ClearRemote(trackedId);
                 }
+                // 2026-12-30 A2 兜底：不在当前在场集合的远端光膜登记一律还原（键不在任何其它追踪表时也能清）
+                WeaponGlowFx.ClearRemoteAbsent(activeIds, localId);
 
                 // 工单 09：重放 0.25s 窗口排队 / 收兜底 / 超时兜底（每 0.25s 一次）
                 SpiritRingFloat.PumpPendingFloats();

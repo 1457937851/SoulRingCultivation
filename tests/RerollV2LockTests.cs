@@ -263,7 +263,12 @@ namespace DouluoDalu.Tests
             // forge-audit §4.9：forge_perm_no_create 死键退役删除 ⇒ 520 → **519**（语义删除，非放宽；详见 ConfigHostReviewMigrationTests）。
             // forge-audit §4.6：审核页签 UI 文案 +31 键（admin_tab_audit / admin_audit_*）⇒ 519 → **550**。
             // forge-audit §4.7：玩家侧保存按钮/完成文案 + 「我的投稿」折叠区 +10 键（forge_save_submit_* / forge_my_submit_*）⇒ 550 → **560**。
-            Assert.Equal(560, keys.Count);
+            // 2026-12-30 第二批（魂骨被动/同源套装 UI 展示，尘拍板样图真源 .scratch/mp-bone-passive-ui/）：
+            // 新增 13 键（bone_tip_passive / bone_tip_syn_progress / bone_tip_syn_active / bone_tip_syn_over /
+            // bone_syn_pair / bone_syn_pair_sep / bone_syn_groups / bone_syn_over / bone_syn_over_badge /
+            // bone_syn_group_line / bone_syn_hint / bone_card_src_badge / bone_card_passive）⇒ 560 → **573**。
+            // ⚠ 按新拍板同步的预期增长，不是为过关放宽（无任何既有键被删改）。
+            Assert.Equal(573, keys.Count);
             foreach (string k in keys)
             {
                 Assert.DoesNotContain("clear_soul", k);

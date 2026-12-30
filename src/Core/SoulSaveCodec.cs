@@ -76,6 +76,8 @@ namespace DouluoDalu
         public const string KeyBoneYear = "dd_bone_year";
         public const string KeyBoneAffix = BoneSpecial.AffixKey;
         public const string KeyBoneSource = BoneSpecial.SourceKey;
+        // 2026-12-30 拍板：魂骨自带被动（skill_id，全被动池随机抽，5% 概率）。空/缺键 = 无被动（旧物品不受影响）。
+        public const string KeyBonePassive = "dd_bone_passive";
         // B6（mp-world-store spec §5.2；B1 移交 #3 别名引用义务）：物品世界出生证键。
         // 单一真源＝ItemWorldStampRules.KeyItemWorldUid（值 "dd_world_uid"）；此处只加别名引用，禁第二份字面量。
         public const string KeyItemWorldUid = ItemWorldStampRules.KeyItemWorldUid;
@@ -600,7 +602,7 @@ namespace DouluoDalu
             return true;
         }
 
-        public static void WriteBoneItemData(IDictionary<string, string> customData, string slot, int year, string affix, string source = "")
+        public static void WriteBoneItemData(IDictionary<string, string> customData, string slot, int year, string affix, string source = "", string passive = "")
         {
             if (customData == null) throw new ArgumentNullException(nameof(customData));
             customData[KeyItemSchema] = CurrentItemSchemaVersion.ToString(CultureInfo.InvariantCulture);
@@ -614,6 +616,10 @@ namespace DouluoDalu
                 customData[KeyBoneSource] = source;
             else
                 customData.Remove(KeyBoneSource);
+            if (!string.IsNullOrEmpty(passive))
+                customData[KeyBonePassive] = passive;
+            else
+                customData.Remove(KeyBonePassive);
             // B6（spec §5.2）：出生证写入点收口到 codec 内部 ⇒ 全部魂骨创建调用点（SoulBone 退包/掉落 + ConsoleCommands 调试）自动覆盖。
             ItemWorldStampRules.Stamp(customData);
         }
@@ -639,6 +645,8 @@ namespace DouluoDalu
             if (!customData.TryGetValue(KeyBoneAffix, out affix) || affix == null) affix = "";
             string source;
             if (!customData.TryGetValue(KeyBoneSource, out source) || source == null) source = "";
+            string passive;
+            if (!customData.TryGetValue(KeyBonePassive, out passive) || passive == null) passive = "";
 
             data = new BoneItemSaveData
             {
@@ -647,7 +655,8 @@ namespace DouluoDalu
                 Slot = slot,
                 Year = year,
                 Affix = affix,
-                Source = source
+                Source = source,
+                Passive = passive
             };
             return true;
         }
@@ -669,5 +678,6 @@ namespace DouluoDalu
         public int Year;
         public string Affix = "";
         public string Source = "";
+        public string Passive = "";
     }
 }

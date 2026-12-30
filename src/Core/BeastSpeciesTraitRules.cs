@@ -12,6 +12,10 @@ namespace DouluoDalu
     //   · 源键命名空间：`form:beast:` + `spp_` + 通道 wire 名（SkillBuffVocabulary.ToWire，禁新造第二套名），
     //     与现有 10 个附体键（dmg/armor/hp/stam/stamregen/hpregen/spirit/spiritregen/block/move）零交集。
     //   · 覆盖 28 兽（B01~B28）+ 8 Boss（S01~S08）= 36 只；每只 1~2 条正面特质 + 恰好 1 条小负面（禁全正面）。
+    //     例外（2026-12-30 尘拍板）：带翅膀魀兽 B05 霜龙 / B16 邪蛛探索者 / B20 壁虱后 / B26 灰烬之鸫
+    //     补一条物种被动 FallDmgReducePct 20（“物种·霜翼 / 浮翼 / 囊翼 / 铁翼”，原定 50% 方案取消）
+    //     ⇒ 这 4 只变成 **3 正面 + 1 阴性 = 4 条**；B13 夜蝠（20）与 S04 冰霜龙母（28）原本已有，不动；
+    //     无翼的其余 4 只 Boss/兽不加。tests/BeastSpeciesTraitRulesTests 的条数/正面数锁同口径放宽到这几只。
     //     Boss 与兽同档（不再 ×1.5，单系抗性兽 15~25 / Boss 25~35，远低于 60% 抗性帽）。
     //   · 通道只用 StatusStat 既有且有运行期消费点的属性；**禁 DamagePct**（form:beast: 前缀在持械时会被
     //     战斗管道的「排除来源前缀」查询整段排除 => 同前缀的物种增伤会静默失效）、禁 ResAllPct（独立乘区叠太强）、
@@ -164,9 +168,12 @@ namespace DouluoDalu
                 T(StatusStat.StaminaMax, 15f, "物种·长气"),
                 T(StatusStat.ArmorFlat, -3f, "物种·无甲")
             };
+            // 带翅膀翼兽补坠落减伤 20（2026-12-30 尘拍板，见本表下方「翼兽坠落减伤」注）：
+            // 原 50% 方案取消，改为照 B13 夜蝠「物种·轻翼」口径补一条 FallDmgReducePct 20（B05/B16/B20/B26 四只）。
             map["B05"] = new[] {
                 T(StatusStat.FrostResPct, 20f, "物种·寒息"),
                 T(StatusStat.SpiritMaxFlat, 15f, "物种·龙脉"),
+                T(StatusStat.FallDmgReducePct, 20f, "物种·霜翼"),
                 T(StatusStat.AttackSpeedPct, -5f, "物种·幼龙迟缓")
             };
             map["B06"] = new[] {
@@ -222,6 +229,7 @@ namespace DouluoDalu
             map["B16"] = new[] {
                 T(StatusStat.CritDamagePct, 12f, "物种·毒颚"),
                 T(StatusStat.AttackSpeedPct, 6f, "物种·六足"),
+                T(StatusStat.FallDmgReducePct, 20f, "物种·浮翼"),
                 T(StatusStat.SwimSpeedPct, -12f, "物种·畏水")
             };
             map["B17"] = new[] {
@@ -242,6 +250,7 @@ namespace DouluoDalu
             map["B20"] = new[] {
                 T(StatusStat.PoisonResPct, 25f, "物种·毒巢"),
                 T(StatusStat.MaxHpFlat, 28f, "物种·母体"),
+                T(StatusStat.FallDmgReducePct, 20f, "物种·囊翼"),
                 T(StatusStat.AttackSpeedPct, -5f, "物种·臃肿")
             };
             map["B21"] = new[] {
@@ -272,6 +281,7 @@ namespace DouluoDalu
             map["B26"] = new[] {
                 T(StatusStat.FireResPct, 18f, "物种·烬羽"),
                 T(StatusStat.CritChancePct, 7f, "物种·啄睛"),
+                T(StatusStat.FallDmgReducePct, 20f, "物种·铁翼"),
                 T(StatusStat.MaxHpFlat, -10f, "物种·轻骨")
             };
             map["B27"] = new[] {

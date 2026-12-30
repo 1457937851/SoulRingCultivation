@@ -707,7 +707,11 @@ namespace DouluoDalu
                 if (soulArmors != 1) return;
                 if (__result == setSize - 1) __result += 1;
             }
-            catch { }
+            catch (Exception e)
+            {
+                // 不静默吞（E1）：补丁抛异常时套装自适应会静默失效（面板仍显示少 1 件）⇒ 留下可查日志
+                DouluoPlugin.Log.LogWarning("PatchGetSetCount failed: " + e.Message);
+            }
         }
     }
 

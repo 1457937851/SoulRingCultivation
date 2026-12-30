@@ -65,7 +65,8 @@ namespace DouluoDalu
                 || itemData.ContainsKey(SoulSaveCodec.KeyBoneSlot)
                 || itemData.ContainsKey(SoulSaveCodec.KeyBoneYear)
                 || itemData.ContainsKey(SoulSaveCodec.KeyBoneAffix)
-                || itemData.ContainsKey(SoulSaveCodec.KeyBoneSource);
+                || itemData.ContainsKey(SoulSaveCodec.KeyBoneSource)
+                || itemData.ContainsKey(SoulSaveCodec.KeyBonePassive);
         }
 
         /// <summary>

@@ -202,9 +202,29 @@ namespace DouluoDalu
         // 服主自定义出非单调值时同样取 max，不静默改成互斥）。三率一律钳 [0,1]，比较沿用旧代码的含等号 <=。
         // 三率出厂默认（唯一真源）：cfg 绑定默认值、宿主 null 回退、NaN/±Inf 回落**同源派生**，
         // 禁在其它地方再写 0.03/1.0/0.10 字面量（年份 issue03① 拍板：非有限值回落该档出厂默认）。
+        //
+        // lateBiome = true（灰烬之地 / 极北之地，2026-12-30 尘拍板）：**覆盖上面全部年份档** ——
+        //   普通怪 ⇒ rate10k（默认 3%）；精英 ⇒ rate100k（默认 100%）；词缀数/年份均不再参与。
+        //   两率同样过 SanitizeDropRate + Math.Clamp，并沿用含等号 <=。
         public const float BoneDropRate10kDefault = 0.03f;
         public const float BoneDropRate100kDefault = 1.0f;
         public const float BoneDropRateBeastKingDefault = 0.10f;
+
+        // 晚生态（灰烬之地 / 极北之地）键名（与 DdMonsterInfo.BiomeKey / MonsterYear.BiomeKey 同字面）：
+        // 2026-12-30 尘拍板：这两个生态的魂骨掉率不再看年份档 —— 普通怪 3%、精英 100%。
+        public const string LateBiomeAshlands = "Ashlands";
+        public const string LateBiomeDeepNorth = "DeepNorth";
+
+        /// <summary>
+        /// 是否晚生态（灰烬之地 Ashlands / 极北之地 DeepNorth）。宿主传 <c>info.BiomeKey</c>；
+        /// null / 空 / 其它生态 / 大小写不符一律 false（只认两生态的精确表键，不猜）。
+        /// </summary>
+        public static bool IsLateBiomeKey(string biomeKey)
+        {
+            if (string.IsNullOrEmpty(biomeKey)) return false;
+            return string.Equals(biomeKey, LateBiomeAshlands, StringComparison.Ordinal)
+                || string.Equals(biomeKey, LateBiomeDeepNorth, StringComparison.Ordinal);
+        }
 
         /// <summary>
         /// 掉率叠白（纯函数，<see cref="SummonYearRules.SanitizeDivisor"/> 先例）：NaN/±Inf 回落该档出厂默认；
@@ -219,8 +239,20 @@ namespace DouluoDalu
 
         public static bool ShouldDropBone(int monsterYear, bool elite, int affixCount, float roll01,
             float rate10k = BoneDropRate10kDefault, float rate100k = BoneDropRate100kDefault,
-            float rateBeastKing = BoneDropRateBeastKingDefault)
+            float rateBeastKing = BoneDropRateBeastKingDefault, bool lateBiome = false)
         {
+            // 晚生态（灰烬之地 / 极北之地，2026-12-30 尘拍板）：覆盖年份档 —— 
+            //   普通怪 = rate10k（默认 3%，不再按「十万年+必掉」）；精英 = rate100k（默认 100%）。
+            // 两档共享三位出厂默认常量（禁另写 0.03/1.0 字面量），同样洗白非有限值并钳 [0,1]；
+            // 普通怪与精英互斥（精英就是 100%，不再看词缀/年份），仍沿用含等号 <=。
+            if (lateBiome)
+            {
+                float lateRate = elite
+                    ? Math.Clamp(SanitizeDropRate(rate100k, BoneDropRate100kDefault), 0f, 1f)
+                    : Math.Clamp(SanitizeDropRate(rate10k, BoneDropRate10kDefault), 0f, 1f);
+                return roll01 <= lateRate;
+            }
+
             int tier = MonsterScalingRules.RingTierIndex(monsterYear);
             bool hasCandidate = false;
             float best = 0f;

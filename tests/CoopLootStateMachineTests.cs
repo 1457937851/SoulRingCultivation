@@ -549,7 +549,7 @@ namespace DouluoDalu.Tests
             // 宿主 null 回退与 cfg 绑定默认值同理（全部指向 Core 常量）。
             string core = ReadSource("src", "Core", "CoopLootStateMachine.cs");
             Assert.Contains("float rate10k = BoneDropRate10kDefault, float rate100k = BoneDropRate100kDefault", core);
-            Assert.Contains("float rateBeastKing = BoneDropRateBeastKingDefault)", core);
+            Assert.Contains("float rateBeastKing = BoneDropRateBeastKingDefault, bool lateBiome = false)", core);
             Assert.Contains("public const float BoneDropRate10kDefault = 0.03f;", core);
             Assert.Contains("public const float BoneDropRate100kDefault = 1.0f;", core);
             Assert.Contains("public const float BoneDropRateBeastKingDefault = 0.10f;", core);
@@ -641,6 +641,88 @@ namespace DouluoDalu.Tests
             Assert.True(RingContainerRules.ShouldDropBone(1500000, false, 0, 1f));   // 波 A 极北精英上限
         }
 
+        // 用例 10b（2026-12-30 尘拍板）：晚生态（灰烬之地 Ashlands / 极北之地 DeepNorth）覆盖年份档 ——
+        //   普通怪 = 3%（rate10k）、精英 = 100%（rate100k）；普通怪不再按「十万年+必掉」。
+        [Theory]
+        // 普通怪：8000 / 10000 / 100000 / 1500000 年一律 3%（含等号 <=）
+        [InlineData(8000, false, 0, 0.03f, true)]
+        [InlineData(10000, false, 0, 0.03f, true)]
+        [InlineData(100000, false, 0, 0.03f, true)]      // 关键：十万年普通怪不再必掉（原本 1.0）
+        [InlineData(1500000, false, 0, 0.03f, true)]
+        [InlineData(100000, false, 0, 0.0301f, false)]
+        [InlineData(1500000, false, 0, 0.5f, false)]
+        // 精英：不论年份 / 词缀数一律 100%（含等号）
+        [InlineData(8000, true, 0, 1f, true)]
+        [InlineData(10000, true, 0, 1f, true)]
+        [InlineData(100000, true, 0, 0.99f, true)]
+        [InlineData(1500000, true, 2, 0.99f, true)]      // 非魂兽王词缀数也 100%（精英档压过年份与词缀）
+        [InlineData(10000, true, 3, 1f, true)]
+        public void ShouldDropBone_LateBiome_Normal3Pct_Elite100Pct(int monsterYear, bool elite, int affixCount, float roll01, bool expected)
+        {
+            Assert.Equal(expected, RingContainerRules.ShouldDropBone(monsterYear, elite, affixCount, roll01,
+                lateBiome: true));
+        }
+
+        [Fact]
+        public void ShouldDropBone_LateBiome_OverridesYearTier_ButNonLateBiomeUnchanged()
+        {
+            // 反向对照：同一个（150 万年普通怪，roll 0.5）在普通生态 = 必掉（tier>=4），在晚生态 = 不掉（3%）
+            Assert.True(RingContainerRules.ShouldDropBone(1500000, false, 0, 0.5f, lateBiome: false));
+            Assert.False(RingContainerRules.ShouldDropBone(1500000, false, 0, 0.5f, lateBiome: true));
+            // 低年普通怪：普通生态永不掉（9999 tier2），晚生态 3% 可掉（晚生态不看年份）
+            Assert.False(RingContainerRules.ShouldDropBone(9999, false, 0, 0.02f, lateBiome: false));
+            Assert.True(RingContainerRules.ShouldDropBone(9999, false, 0, 0.02f, lateBiome: true));
+
+            // 晚生态仍吃三率出厂默认常量、同样洗白非有限值 + 钳 [0,1]（不另写 0.03/1.0 字面量）
+            Assert.Equal(RingContainerRules.BoneDropRate10kDefault,
+                RingContainerRules.BoneDropRate10kDefault, 6);
+            Assert.True(RingContainerRules.ShouldDropBone(1500000, false, 0, 0.03f, float.NaN, float.NaN, float.NaN, lateBiome: true));
+            Assert.False(RingContainerRules.ShouldDropBone(1500000, false, 0, 0.0301f, float.NaN, float.NaN, float.NaN, lateBiome: true));
+            Assert.True(RingContainerRules.ShouldDropBone(1500000, true, 0, 1f, float.NaN, float.NaN, float.NaN, lateBiome: true));
+            // 自定义非有限/越界：rate100k=2 钳 1（精英仍必掉）；rate10k=-1 钳 0（普通怪不掉）
+            Assert.True(RingContainerRules.ShouldDropBone(10000, true, 0, 1f, 0.03f, 2f, 0.10f, lateBiome: true));
+            Assert.False(RingContainerRules.ShouldDropBone(10000, false, 0, 0.5f, -1f, 1.0f, 0.10f, lateBiome: true));
+        }
+
+        [Theory]
+        [InlineData("Ashlands", true)]
+        [InlineData("DeepNorth", true)]
+        [InlineData("Meadows", false)]
+        [InlineData("BlackForest", false)]
+        [InlineData("Swamp", false)]
+        [InlineData("Mountain", false)]
+        [InlineData("Plains", false)]
+        [InlineData("Mistlands", false)]
+        [InlineData("Ocean", false)]
+        [InlineData("", false)]
+        [InlineData(null, false)]
+        [InlineData("ashlands", false)]     // 只认 MonsterYear.BiomeKey 表键精确字面（大小写不符不猜）
+        [InlineData("AshLands", false)]
+        public void IsLateBiomeKey_OnlyAshlandsAndDeepNorth(string key, bool expected)
+        {
+            Assert.Equal(expected, RingContainerRules.IsLateBiomeKey(key));
+        }
+
+        [Fact]
+        public void SourceLock_LateBiomeConstantsMatchBiomeKeyTable_AndRewardKillPassesBiomeKey()
+        {
+            string core = ReadSource("src", "Core", "CoopLootStateMachine.cs");
+            Assert.Contains("public const string LateBiomeAshlands = \"Ashlands\";", core);
+            Assert.Contains("public const string LateBiomeDeepNorth = \"DeepNorth\";", core);
+
+            // 表键单源：两个字面量必须与 MonsterYear.BiomeKey 的表键逐字一致（改表键时这里先红）
+            string monsterYear = ReadSource("src", "MonsterYear.cs");
+            Assert.Contains("Heightmap.Biome.AshLands, \"Ashlands\"", monsterYear);
+            Assert.Contains("Heightmap.Biome.DeepNorth, \"DeepNorth\"", monsterYear);
+
+            // 宿主传的是 info.BiomeKey（EnsureInfo 按怪物坐标缓存），不在这里重算 Heightmap.FindBiome
+            string plugin = ReadSource("src", "DouluoDalu.cs");
+            Assert.Contains("RingContainerRules.IsLateBiomeKey(info.BiomeKey)", plugin);
+            string bone = ReadSource("src", "SoulBone.cs");
+            Assert.Contains("bool lateBiome = false)", bone);
+            Assert.Contains("rate10k, rate100k, rateBeastKing, lateBiome)", bone);
+        }
+
         // 用例 11：RewardKill 必须把真实精英位与有效词缀数交下来（魂兽王档的唯一数据来源）
         [Fact]
         public void SourceLock_RewardKillPassesEliteAndAffixCount()
@@ -648,7 +730,7 @@ namespace DouluoDalu.Tests
             string plugin = ReadSource("src", "DouluoDalu.cs");
             Assert.Equal(1, CountOf(plugin, "SoulBone.DropBone("));
             Assert.Contains("SoulBone.DropBone(info.Year, victim.transform.position, victim.m_name, killerPeerId, killerName,", plugin);
-            Assert.Contains("info.Elite, Affix.FromCsv(info.AffixCsv).Count);", plugin);
+            Assert.Contains("info.Elite, Affix.FromCsv(info.AffixCsv).Count, RingContainerRules.IsLateBiomeKey(info.BiomeKey));", plugin);
         }
 
         // 用例 12：旧键彻底退役，但孤儿清理链不能跟着被删（删了旧键会永远留在玩家 cfg 里）

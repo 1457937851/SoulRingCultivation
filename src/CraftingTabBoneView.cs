@@ -116,10 +116,10 @@ namespace DouluoDalu
 
             // 垂直预算（T4′ J10 / Y5）：魂环档案区 + 大滚动框与紧凑竖表整块撤除后，全页只剩
             // 「9 槽网格 + 9 详情卡」两区、零 ScrollRect。默认 1920 画布 / panelW=1040 / h=607 / s≈1.1064：
-            //   headerTop=8 → 标题 22 + 分隔线(25) ⇒ gridY=40；slotH=36；gridH=36*3+4*2=116 → 156；
-            //   SwapHint 5px → 161（高 16）→ 177；cardsTop=182；卡片可用高 607-182-8=417；
-            //   3 列卡宽 StatCardWidth(490, 6, 3) ≈ 159.3；3 行行距 8 ⇒ 卡高 (417-16)/3 ≈ 133.7；
-            //   末行底 = 182 + 3*133.7 + 2*8 = 599（恰好留 8px 底边距）；全页无滚动、字号 ≥ 9px。
+            //   headerTop=34（让开顶部入口按钮行 y 6..30）→ 标题 22 + 分隔线(25) ⇒ gridY=66；slotH=36；gridH=36*3+4*2=116 → 182；
+            //   SwapHint 5px → 187（高 16）→ 203；cardsTop=208；卡片可用高 607-208-8=391；
+            //   3 列卡宽 StatCardWidth(490, 6, 3) ≈ 159.3；3 行行距 8 ⇒ 卡高 (391-16)/3 ≈ 125；
+            //   末行底 = 208 + 3*125 + 2*8 = 599（恰好留 8px 底边距）；全页无滚动、字号 ≥ 9px。
             float slotH = Mathf.Clamp(Mathf.Round(33f * s), 28f, 36f);
             const float slotGapX = 6f;
             const float slotGapY = 4f;
@@ -130,13 +130,13 @@ namespace DouluoDalu
             const float cardsBottomPad = 8f;
             const float cardGapX = 6f;
             const float cardGapY = 8f;
-            const float headerTop = 8f;
+            const float headerTop = 34f;   // 让开顶部入口按钮行（EntryButtonStrip 排布 y=6 高 24）
             float gridY = headerTop + skillHeaderH;
             float hintY = gridY + gridH + 5f;
             float cardsTop = hintY + hintH + cardsTopGap;
 
-            // 1) 标题：九槽魂技（真实数值）——宽度避开右上五入口按钮（魂技工坊 76 / 演出精调 76 / 管理 84 / 成长路线 84 / 魂力投入 84 + 4×间隙 + 右边距 12 ≈ 432）
-            float headerW = Mathf.Max(90f, innerW - 440f);
+            // 1) 标题：九槽魂技（真实数值）——单独占一行（整宽），位于顶部五颗入口按钮行下方，不再与按钮抢横向空间
+            float headerW = innerW;
             s_skills.SkillHeader = CreateSingleLineText(content, "SkillHeader",
                 new Vector2(padX, headerTop), new Vector2(headerW, 22f), headerFont,
                 DdUiKit.NativePaletteLegacy.Accent, TextAnchor.MiddleLeft, TextOverflowModes.Ellipsis);
