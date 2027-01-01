@@ -180,6 +180,21 @@ namespace DouluoDalu
             // 分支 A：无有效 dd_schema_version（< 1）
             if (savedVersion < 1)
             {
+                // bug 01 相邻缺陷（M-A2）：客机角色侧被 LegacyCharacterPurgeRules 清理后，
+                // 无 dd_schema_version 但仍有 dd_legacy_purged / dd_food_quickbar / 食物键。这不是 v0.81.1 旧存档：
+                // 不得 RemoveAllDouluoKeys（会删掉 D17 要保留的 dd_food_quickbar）、不得写回默认 S1 键、不得报 LegacyReset。
+                if (LegacyCharacterPurgeRules.IsPurged(customData))
+                {
+                    return new SchemaLoadResult
+                    {
+                        Status = SchemaLoadStatus.NewCharacterInitialized,
+                        SavedVersion = savedVersion,
+                        CurrentVersion = currentSchemaVersion,
+                        IsReadOnly = false,
+                        WasLegacyReset = false,
+                        Data = CreateInitialSave(currentSchemaVersion, defaultSpirit)
+                    };
+                }
                 bool hasOldDdKeys = SoulSaveCodec.HasAnyDouluoKey(customData);
                 if (hasOldDdKeys)
                 {

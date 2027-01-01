@@ -325,7 +325,8 @@ namespace DouluoDalu
             {
                 if (pkg == null || ZNet.instance == null || !ZNet.instance.IsServer()) return;
 
-                // M8-14：上行口限速（L3'）——每玩家 3 次/10s；超限静默丢弃（不反复回包，防对喷）。
+                // M8-14：上行口限速（L3'）——每玩家按 cfg 的请求速率（默认 8 次/10s）；
+                // mp-client-restrict-relax（R5）：超限不再静默丢弃，回一条人话回执（施法者看到「传送请求过于频繁，请稍后再试」）。
                 // 房主本地路径（IsLocalAuthority → ServerEvaluateAndFanout 直调）不经过本口（本地手感不受限）。
                 SkillRateLimitWindow window;
                 if (!s_peerRequestWindows.TryGetValue(sender, out window)) window = null;
@@ -335,6 +336,11 @@ namespace DouluoDalu
                     s_peerRequestWindows[sender] = window;
                     DdGovernanceAudit.Log("teleport_request_rejected", "-", "peer:" + sender, "-", "rate_limited",
                         "传送请求超过 " + limits.TeleportRequestsPerWindow + " 次 / " + limits.TeleportRequestWindowSeconds + " 秒");
+                    SendResult(sender, new SkillTeleportResult
+                    {
+                        ReasonCode = SkillTeleportReasonCode.RateLimited,
+                        Reason = "rate_limited",
+                    });
                     return;
                 }
                 s_peerRequestWindows[sender] = window;
@@ -655,10 +661,10 @@ namespace DouluoDalu
             Vector3 safe = TraversalRuntime.ResolveSafeGroundedDestination(
                 asPlayer, cur, flat.normalized, wanted, r, h);
             float drift = SkillTeleportRules.HorizontalDistance(safe.x - dest.x, safe.z - dest.z);
-            // C 波 · S5 · C4：只对「友军换位」包放宽（落点 = 我的施法前位置，两侧地形/胶囊尺度差必然超 1m）
+            // C 波 · S5 · C4：友军换位放宽到 SwapCasterDriftToleranceMeters；其余 mode 用 Core 单源 DeliverDriftToleranceMeters（mp-client-restrict-relax R5：1m → 2m）。
             float tolerance = string.Equals(modeWire, SkillTeleportRules.SwapDeliverMode, StringComparison.Ordinal)
                 ? SkillTeleportRules.SwapCasterDriftToleranceMeters
-                : 1f;
+                : SkillTeleportRules.DeliverDriftToleranceMeters;
             if (drift > tolerance) return false;
             safeDest = safe;
             return true;

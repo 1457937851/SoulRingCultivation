@@ -211,6 +211,17 @@ namespace DouluoDalu
         }
 
         /// <summary>
+        /// 账本**未封顶**合计（不走 <see cref="StatusLedger.GetStat"/> 的 <c>ApplyStatCaps</c>）。
+        /// 仅供属性页显示「未封顶合计」（八系抗性卡 = 单系 + 物理/元素通道 + 全抗，同层相加后与上限对照）；
+        /// 战斗/结算等一切数值消费仍走 <see cref="Get(SoulState, StatusStat)"/>。
+        /// </summary>
+        public static float GetUncapped(SoulState soul, StatusStat stat)
+        {
+            if (soul == null) return 0f;
+            return soul.Ledger.GetStatUncapped(stat, Time.time);
+        }
+
+        /// <summary>
         /// 被动单源化（记债①）：常驻被动（passive:perm:）实时值的唯一读取口，替代已删除的
         /// SoulState.Passive* 镜像字段。不含临时 buff / 真身 / 光环（那些走 Get 的全来源合成）。
         /// 账本被单独清空后此读法自然归 0，消灭「探针有值、实际无加成」的双源分叉。

@@ -493,7 +493,7 @@ namespace DouluoDalu.Tests
             // [规格同步 · 2026-12-26 击杀节奏重设] v3 源 507 条主动 cd/cost_spirit 回填 + scale 重设 ⇒ 9e31e90e… → 2a8bae96…
             AssertMd5("dev/migration/skill_baseline_v3.json", "eeb052549aef1ebba53a124d75db654e");
             AssertMd5("dev/migration/golden/skill_baseline_v3_frozen.json", "da5f5dc88985ea7c4e9075583bc07152");
-            AssertMd5("dev/baselines/catch_baseline.json", "5628e0d4af45fad5036d44a2167a3825");
+            AssertMd5("dev/baselines/catch_baseline.json", "2aff26ce54da780a3727d064d3cfdaa4");
 
             string[] files =
             {

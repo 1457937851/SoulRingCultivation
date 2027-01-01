@@ -5234,12 +5234,14 @@ namespace DouluoDalu
                 int quality = qualityApplies ? SoulWeaponRules.WeaponQualityForLevel(soul.Level) : 1;
                 if (qualityApplies) dmg *= SoulWeaponRules.WeaponQualityDamageMultiplier(quality);
 
-                // 主伤向量：优先沿用借用模型的原版主伤；W10 第 7 档 StaffSpiritCaller 全 0 时分配雷电主伤 + 精神添头，
-                // 既不误判斩击，打活体怪也不因纯 Spirit 免疫 0 伤
-                // S9a（B08/B09，方案 B）：把源 prefab 的 m_chop / m_pickaxe 作为工具分量通道传入——
-                //   主物理分量 = 配置伤害 dmg 不变，源带工具分量则等值追加（对怪 Ignore 免疫归零 ⇒ 伤害逐点不变）。
-                var damageVec = SoulWeaponRules.BuildWeaponDamageVector(MainDamageType(src.m_damages), soul.SoulId, tierIndex, dmg,
+                // §6（2026-12-31 尘拍板）：器武魂面板伤害 = 总伤 dmg 按原版 prefab 的 8 个战斗分量比例拆分。
+                //   sourceVec 传源 prefab（BaseShared 干净引用）的 8 口径 + chop/pickaxe 工具分量；
+                //   比例拆分/余数归属/全 0 兜底/辅助档零伤害全在 SoulWeaponRules 单源；
+                //   工具分量仍「源带 ⇒ 等值追加 dmg」（S9a 方案 B，不进比例）。
+                var sourceVec = new SoulWeaponRules.DamageVector(src.m_damages.m_blunt, src.m_damages.m_slash, src.m_damages.m_pierce,
+                    src.m_damages.m_fire, src.m_damages.m_frost, src.m_damages.m_poison, src.m_damages.m_lightning, src.m_damages.m_spirit,
                     src.m_damages.m_chop, src.m_damages.m_pickaxe);
+                var damageVec = SoulWeaponRules.BuildWeaponDamageVector(sourceVec, soul.SoulId, tierIndex, dmg);
                 sd.m_damages = VectorToDamageTypes(damageVec);
                 sd.m_damagesPerLevel = new HitData.DamageTypes();
                 // S9b（B08/B09 第二阶段，2026-12-17 尘 07:2x 拍板）：W02/W20（斧列）/ W15（镐列）的 m_toolTier
@@ -5364,8 +5366,8 @@ namespace DouluoDalu
                 {
                     ClearAttackEitr(sd.m_attack);
                     ClearAttackEitr(sd.m_secondaryAttack);
-                    // M5-11 切片 B：真身期法杖弹数 +1（加法，每发全额伤害，§H）+ 强制 m_destroyPreviousProjectile=false
-                    // （防多弹反自毁，probe §3）。因子只在真身期非零/为真；真身结束/死亡/退世界/切魂时
+                    // M5-11 切片 B：真身期法杖弹数 +1（加法；Q2 2026-12-31 尘拍板：一次出弹事件总伤不变（= 面板 D），弹数 +1 = 分散覆盖）
+                    // + 强制 m_destroyPreviousProjectile=false（防多弹反自毁，probe §3）。因子只在真身期非零/为真；真身结束/死亡/退世界/切魂时
                     // EndTrueBody/ResetOnExitWorld 归位因子，RefreshSoulWeapon 从原版 prefab 重克隆即恢复原值
                     // （ApplySoulStats 始终 CloneByFields(BaseShared)，绝不污染共享 prefab）。
                     if (s_trueBodyWeaponFactor.ProjectilesExtra != 0 && src.m_attack != null && sd.m_attack != null)

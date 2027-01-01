@@ -219,11 +219,11 @@ namespace DouluoDalu.Tests
         [Fact]
         public void ResolveLimitAndReject_UseAuthoritativeDistanceWithFloor()
         {
-            // 名义 10m：上限 12.5m（物理余量 25%），回拉阈值 20m
+            // 名义 10m：上限 12.5m（物理余量 25%），回拉阈值 30m（mp-client-restrict-relax R4：RejectMultiplier 2→3）
             SkillDashAuditResult named = SkillDashAuditRules.Evaluate(10f, 0f, false, false);
             Assert.Equal(10f, named.AuthorizedMeters, 3);
             Assert.Equal(12.5f, named.LimitMeters, 3);
-            Assert.Equal(20f, named.RejectMeters, 3);
+            Assert.Equal(30f, named.RejectMeters, 3);
             // 名义距离取不到（0/负/NaN）按 0.5m 下限起算，绝不出现「上限 0 米」把所有人都拒掉
             Assert.Equal(0.625f, SkillDashAuditRules.Evaluate(0f, 0f, false, false).LimitMeters, 3);
             Assert.Equal(0.625f, SkillDashAuditRules.Evaluate(-5f, 0f, false, false).LimitMeters, 3);
@@ -237,32 +237,49 @@ namespace DouluoDalu.Tests
             Assert.Equal(SkillDashAuditVerdict.Allowed, ok.Verdict);
             Assert.Equal(10f, ok.AuthorizedMeters, 3);
             Assert.Equal(12.5f, ok.LimitMeters, 3);
-            Assert.Equal(20f, ok.RejectMeters, 3);
+            Assert.Equal(30f, ok.RejectMeters, 3);
 
             // 离散步 + 安全余量导致略超名义值：仍在 25% 余量内 ⇒ 放行
             Assert.Equal(SkillDashAuditVerdict.Allowed, SkillDashAuditRules.Evaluate(10f, 12.4f, false, false).Verdict);
-            // 越过 25% 但未到 2 倍 ⇒ 只记日志（防帧长/丢包假阳性误拉）
+            // 越过 25% 但未到 3 倍 ⇒ 只记日志（防帧长/丢包假阳性误拉）
             SkillDashAuditResult suspicious = SkillDashAuditRules.Evaluate(10f, 15f, false, false);
             Assert.Equal(SkillDashAuditVerdict.Suspicious, suspicious.Verdict);
             Assert.Contains("25%", suspicious.Reason);
         }
 
         [Fact]
-        public void Evaluate_RejectsBeyondDoubleBudgetAndDomainCrossing()
+        public void Evaluate_RejectsBeyondTripleBudget_DomainCrossingDowngradedToSuspicious()
         {
-            SkillDashAuditResult far = SkillDashAuditRules.Evaluate(10f, 25f, false, false);
+            // [规格同步 · mp-client-restrict-relax R4] 按拍板同步（不是放宽）：RejectMultiplier 2→3
+            SkillDashAuditResult far = SkillDashAuditRules.Evaluate(10f, 35f, false, false);
             Assert.Equal(SkillDashAuditVerdict.Rejected, far.Verdict);
-            Assert.Contains("2 倍", far.Reason);
+            Assert.Contains("3 倍", far.Reason);
+            // 25m 在 12.5..30 之间 ⇒ 只是可疑（旧口径下是回拉）
+            Assert.Equal(SkillDashAuditVerdict.Suspicious, SkillDashAuditRules.Evaluate(10f, 25f, false, false).Verdict);
 
-            // 距离完全正常但跨了地牢/室内域边界 ⇒ 直接拒绝（复用 SkillDashPhysicsRules.IsDomainCrossing）
+            // 距离完全正常但跨了地牢/室内域边界 ⇒ 降级为可疑（仅记日志，不再回拉；DomainCrossing 标志保留）
             SkillDashAuditResult crossing = SkillDashAuditRules.Evaluate(30f, 5f, false, true);
-            Assert.Equal(SkillDashAuditVerdict.Rejected, crossing.Verdict);
+            Assert.Equal(SkillDashAuditVerdict.Suspicious, crossing.Verdict);
             Assert.True(crossing.DomainCrossing);
             Assert.Contains("域边界", crossing.Reason);
+
+            // 距离也超 3 倍 + 跨域 ⇒ 距离优先，仍回拉
+            SkillDashAuditResult both = SkillDashAuditRules.Evaluate(10f, 35f, false, true);
+            Assert.Equal(SkillDashAuditVerdict.Rejected, both.Verdict);
+            Assert.True(both.DomainCrossing);
 
             // 两个布尔一致 ⇒ 没跨域
             Assert.False(SkillDashAuditRules.Evaluate(30f, 5f, true, true).DomainCrossing);
             Assert.False(SkillDashAuditRules.Evaluate(30f, 5f, false, false).DomainCrossing);
+        }
+
+        [Fact]
+        public void RecallNotice_NonEmpty_DistinctFromPromptZh()
+        {
+            Assert.False(string.IsNullOrWhiteSpace(SkillDashAuditRules.RecallNoticeZh));
+            Assert.Contains("拉回", SkillDashAuditRules.RecallNoticeZh);
+            Assert.NotEqual(SkillDashAuditRules.RecallNoticeZh, WorldMutationClientRules.TimeoutPromptZh);
+            Assert.NotEqual(SkillDashAuditRules.RecallNoticeZh, WorldMutationClientRules.RejectPromptZh(""));
         }
 
         [Fact]
@@ -340,6 +357,8 @@ namespace DouluoDalu.Tests
             Assert.True(authAt > 0, "RPC_DashRecall 缺失发送者鉴权（sender != serverPeer.m_uid）");
             int moveAt = recall.IndexOf("SkillDashSweep.MoveCharacterSafely(p, target)", StringComparison.Ordinal);
             Assert.True(moveAt > authAt, "发送者鉴权必须排在 MoveCharacterSafely 之前");
+            // mp-client-restrict-relax（R4）：回拉后必须给客机弹一行人话（不再纯静默日志）
+            Assert.Contains("DouluoPlugin.ShowMsg(SkillDashAuditRules.RecallNoticeZh);", recall);
         }
 
         [Fact]

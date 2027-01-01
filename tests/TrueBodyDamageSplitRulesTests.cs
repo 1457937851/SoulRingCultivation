@@ -95,11 +95,12 @@ namespace DouluoDalu.Tests
             // B27 灰巨人五招第一手资产（chop/pickaxe 是工具分量：B6 口径不参与比例、输出恒 0）
             var cases = new[]
             {
-                new { Name = "HeavySwing", Blunt = 160f, Pierce = 0f, Frost = 100f, Chop = 60f, Pickaxe = 30f },
-                new { Name = "SlamDrive", Blunt = 180f, Pierce = 0f, Frost = 100f, Chop = 50f, Pickaxe = 25f },
-                new { Name = "WhipFlurry", Blunt = 100f, Pierce = 0f, Frost = 100f, Chop = 25f, Pickaxe = 10f },
-                new { Name = "WhipSlam", Blunt = 100f, Pierce = 100f, Frost = 40f, Chop = 50f, Pickaxe = 30f },
-                new { Name = "Backslam", Blunt = 190f, Pierce = 0f, Frost = 80f, Chop = 40f, Pickaxe = 0f },
+                new { Name = "HeavySwing", MainType = "blunt", Blunt = 160f, Pierce = 0f, Frost = 100f, Chop = 60f, Pickaxe = 30f },
+                new { Name = "SlamDrive", MainType = "blunt", Blunt = 180f, Pierce = 0f, Frost = 100f, Chop = 50f, Pickaxe = 25f },
+                // WhipFlurry：钝100 == 冰100 平手 ⇒ Q25 元素优先于物理 ⇒ frost（改前 blunt）
+                new { Name = "WhipFlurry", MainType = "frost", Blunt = 100f, Pierce = 0f, Frost = 100f, Chop = 25f, Pickaxe = 10f },
+                new { Name = "WhipSlam", MainType = "blunt", Blunt = 100f, Pierce = 100f, Frost = 40f, Chop = 50f, Pickaxe = 30f },
+                new { Name = "Backslam", MainType = "blunt", Blunt = 190f, Pierce = 0f, Frost = 80f, Chop = 40f, Pickaxe = 0f },
             };
             const float total = 87.4f;
             foreach (var c in cases)
@@ -108,7 +109,8 @@ namespace DouluoDalu.Tests
                 TrueBodyDamageSplit s = TrueBodyDamageSplitRules.Resolve(in asset, total, "blunt");
 
                 Assert.Equal(TrueBodyDamageSplitKind.Proportional, s.Kind);
-                Assert.Equal("blunt", s.MainType);   // 五招里钝都是最大分量（WhipSlam 钝=刺 100 同值按主类型顺序取钝）
+                // 主伤 = 最大分量；平手按 Q25「元素优先于物理」（WhipFlurry 钝==冰 ⇒ frost；其余四招钝严格最大）
+                Assert.Equal(c.MainType, s.MainType);
                 Assert.True(s.Damage.Frost > 0f, c.Name + "：冰分量必须被还原（今天全丢）");
                 Assert.True(s.Damage.Blunt > 0f, c.Name + "：钝分量保留");
                 // 工具分量在 B6（兽模板招）不参与比例 ⇒ 输出恒 0
@@ -262,12 +264,16 @@ namespace DouluoDalu.Tests
             // 工具分量不参与主伤类型判定（与 SoulWeaponRules.MainDamageType 8 口径一致）
             Assert.Equal("blunt", TrueBodyDamageSplitRules.MainDamageType(V(blunt: 50f, chop: 999f, pickaxe: 999f)));
 
-            // 同值并列：按 钝→斩→刺→火→冰→毒→雷→灵魂 取先出现（与 SoulWeaponRules.MainDamageType 逐条同口径）
+            // 同值并列：元素内部 fire→frost→poison→lightning→spirit、物理内部 blunt→slash→pierce；
+            // 并列为元素优先于物理（Q25；与 SoulWeaponRules.MainDamageType 逐条同口径）
             Assert.Equal("blunt", TrueBodyDamageSplitRules.MainDamageType(V(blunt: 50f, slash: 50f)));
             Assert.Equal("slash", TrueBodyDamageSplitRules.MainDamageType(V(slash: 50f, pierce: 50f)));
             Assert.Equal("fire", TrueBodyDamageSplitRules.MainDamageType(V(fire: 50f, frost: 50f)));
             Assert.Equal("poison", TrueBodyDamageSplitRules.MainDamageType(V(poison: 30f, lightning: 30f)));
             Assert.Equal("lightning", TrueBodyDamageSplitRules.MainDamageType(V(lightning: 30f, spirit: 30f)));
+            // Q25 物理-元素平手：元素胜出（blunt==poison ⇒ poison；blunt==frost ⇒ frost）
+            Assert.Equal("poison", TrueBodyDamageSplitRules.MainDamageType(V(blunt: 40f, poison: 40f)));
+            Assert.Equal("frost", TrueBodyDamageSplitRules.MainDamageType(V(blunt: 100f, frost: 100f)));
 
             // 委托单源核对：与 SoulWeaponRules.MainDamageType 逐例相等
             var vectors = new[]
@@ -296,6 +302,12 @@ namespace DouluoDalu.Tests
                 TrueBodyDamageSplitRules.Resolve(TrueBodyDamageVector.Zero, 100f, "blunt").MainType);
             Assert.Equal("slash",
                 TrueBodyDamageSplitRules.Resolve(TrueBodyDamageVector.Zero, 100f, "slash").MainType);
+
+            // Q25 物理-元素平手资产：主伤标签改落元素（blunt==frost ⇒ frost），份额仍各半、总量守恒
+            TrueBodyDamageSplit tieSplit = TrueBodyDamageSplitRules.Resolve(V(blunt: 100f, frost: 100f), 150.01f, "blunt");
+            Assert.Equal("frost", tieSplit.MainType);
+            Assert.Equal(75.005f, tieSplit.Damage.Blunt, 3);
+            Assert.InRange(tieSplit.Damage.SumAll(), 150.01 - 1e-3, 150.01 + 1e-3);
         }
 
         // ============================================================================================

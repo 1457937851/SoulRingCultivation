@@ -104,24 +104,26 @@ namespace DouluoDalu
         //
         // 背景：额度公式改成「年份 = 额度」（额度 = 8 + 6.5 × T(年)），设计年份可以填得远超这一档的吸收上限。
         // 这个年份只是**设计额度**（不是真的要去吸的环年份）；但真拿同年的环硬吸会吃灵魂震荡——
-        // 本方法按 SoulShockRules 单源现算三档震荡代价，让玩家填超限年份时当场知道「填到这会死」。
-        // 数字全部现调单源（禁抄字面量）：SlotCap / DamagePct / FixedDamagePerRound / RoundCount / 档位阈值。
+        // 本方法按 SoulShockRules 单源现算震荡代价（H(槽位) × f(R)，见 §3.5）。
+        // 数字全部现调单源（禁抄字面量）：SlotCap / DamageRatio / PerRoundDamage / RoundCount / 档位阈值。
         // ============================================================================================
 
         /// <summary>
         /// 超限爆死提示（面板「超限年份」输入框下方那一行）：只有 overAbsorbYear &gt; 这一档上限才出，否则 null（零噪声）。
-        /// <para>三档数字全部现调单源（禁抄字面量）：档位阈值 = <see cref="SoulShockRules.Tier1MaxRatio"/> /
-        /// <see cref="SoulShockRules.Tier2MaxRatio"/>；单轮百分比 = <see cref="SoulShockRules.DamagePct"/>；
-        /// 固定真伤 = <see cref="SoulShockRules.FixedDamagePerRound"/>；轮数 = <see cref="SoulShockRules.RoundCount"/>：</para>
+        /// <para>数字全部现调单源（禁抄字面量）：档位阈值 = <see cref="SoulShockRules.Tier1MaxRatio"/> /
+        /// <see cref="SoulShockRules.Tier2MaxRatio"/>；单轮比例 = <see cref="SoulShockRules.DamageRatio"/>
+        /// （2026-12-30 起为分段线性 f(R)，不再是四档表）；单轮点数 = <see cref="SoulShockRules.PerRoundDamage"/>
+        /// （= H(槽位) × f(R)，不再乘最大生命、无固定真伤项）；轮数 = <see cref="SoulShockRules.RoundCount"/>：</para>
         /// <list type="bullet">
         /// <item>R ≤ Tier1（轻档）：血量够能挺过去。</item>
         /// <item>Tier1 &lt; R ≤ Tier2（中档）：血量不够会爆体致死。</item>
-        /// <item>R &gt; Tier2（<paramref name="fatal"/> = true）：必死 —— 直接按档位阈值单源判定（不再间接用「4 轮合计≥100%」推）。</item>
+        /// <item>R &gt; Tier2（<paramref name="fatal"/> = true）：**重档**（旗标名沿用旧名，语义已从「必死」改为「重档」）——
+        /// 直接按档位阈值单源判定（不再间接用「4 轮合计≥100%」推）。</item>
         /// </list>
-        /// <para><paramref name="fatal"/> = <c>ratio &gt; Tier2MaxRatio ‖ 合计 ≥ 100%</c>（两条都判，RoundCount 改动不脱钩）；面板按它选红字行。</para>
-        /// <para><b>口径提醒（审核 M1）</b>：本方法的 R 与百分比拿的都是**原始槽上限**（<see cref="SkillForgeIntegralRules.SlotCap"/>），
+        /// <para><paramref name="fatal"/> = <c>ratio &gt; Tier2MaxRatio ‖ 合计 ≥ 1</c>（两条都判，RoundCount 改动不脱钩）。</para>
+        /// <para><b>口径提醒（审核 M1）</b>：本方法的 R 与点数拿的都是**原始槽上限**（<see cref="SkillForgeIntegralRules.SlotCap"/>），
         /// 而运行期震荡阈值是**体质二段上限**（<c>AbsorbCapWithBonus</c>，见上方 <see cref="CapsNote"/>）——
-        /// 有体质加成时震荡阈值更高、实际档位更轻甚至不震荡 ⇒ 文案尾部明说「按原始上限算的最坏情况」以消解两行矛盾。</para>
+        /// 有体质加成时震荡阈值更高、实际伤害更轻甚至不震荡 ⇒ 文案尾部明说「按原始上限算的最坏情况」以消解两行矛盾。</para>
         /// </summary>
         public static string OverLimitShockNote(int overAbsorbYear, int slot, out bool fatal)
         {
@@ -131,31 +133,42 @@ namespace DouluoDalu
             int cap = SkillForgeIntegralRules.SlotCap(s);
             if (cap <= 0 || overAbsorbYear <= cap) return null;
 
-            float pct = SoulShockRules.DamagePct(overAbsorbYear, cap);
-            if (!(pct > 0f)) return null;
+            float damageRatio = SoulShockRules.DamageRatio(overAbsorbYear, cap);
+            if (!(damageRatio > 0f)) return null;
             float ratio = (float)overAbsorbYear / cap;
             int rounds = SoulShockRules.RoundCount;
-            float fixedPerRound = SoulShockRules.FixedDamagePerRound(s);
-            float totalPct = pct * rounds;
-            float totalFixed = fixedPerRound * rounds;
+            float perRound = SoulShockRules.PerRoundDamage(overAbsorbYear, cap, s);
+            float totalRatio = damageRatio * rounds;          // 4 轮合计占 H 的倍数
+            float totalDamage = perRound * rounds;
 
-            // N4（审核）：fatal 直接按档位阈值单源判（R > Tier2MaxRatio 即「大于 1.55 必死」），再并上「合计≥100%」两道判据：
-            // 当前常量下两条件等价（31%×4=124%），但将来改 RoundCount/档位百分比时不会脱钩。
-            bool light = ratio <= SoulShockRules.Tier1MaxRatio && totalPct < 1f;
-            fatal = ratio > SoulShockRules.Tier2MaxRatio || totalPct >= 1f;
+            // N4（审核）＋ O-4(c)（2026-12-30 已裁决）：
+            //   light  = R ≤ Tier1MaxRatio 且 四轮合计 < 1×H
+            //   fatal  = R > Tier2MaxRatio 或 四轮合计 ≥ 1×H  ——「重档」（不再是「必死」；旗标名不改）
+            //   medium = 其余
+            // 两条条件都判（RoundCount / f 锚点改动不脱钩）。订正（旧注释有误）：
+            //   「totalRatio ≥ 1 等价于 R > 1.85」不成立——分段线性化后
+            //   4×f(R) ≥ 1 ⇔ f(R) ≥ 0.25 ⇔ R ≈ 1.67（落在 Tier2..Tier3 段内），既非 1.85 也与 R > 1.55 不等价；
+            //   重档边界以 fatal 的第一条件 R > Tier2MaxRatio（1.55）为准。
+            bool light = ratio <= SoulShockRules.Tier1MaxRatio && totalRatio < 1f;
+            fatal = ratio > SoulShockRules.Tier2MaxRatio || totalRatio >= 1f;
             bool medium = !light && !fatal;
 
             string head = "⚠ 超限年份 " + overAbsorbYear.ToString(CultureInfo.InvariantCulture) + " 年（这一档上限 "
                 + cap.ToString(CultureInfo.InvariantCulture) + " 年的 " + Fmt(ratio) + " 倍）：";
             string body = "真拿同年份的魂环硬吸会灵魂震荡 " + rounds.ToString(CultureInfo.InvariantCulture) + " 轮，每轮扣 "
-                + Pct(pct) + "% 最大生命 + " + Fmt(fixedPerRound) + " 点固定真伤（合计约 " + Pct(totalPct)
-                + "% 最大生命 + " + Fmt(totalFixed) + " 点固定真伤）";
+                + Fmt(perRound) + " 点真伤（合计约 " + Fmt(totalDamage) + " 点；先扣护盾再扣真伤、无视护甲）";
             string verdict;
             if (light) verdict = "，血量够能挺过去。";
             else if (medium) verdict = "—— 血量不够会爆体致死。";
-            else verdict = "—— 必死：合计已超过 100% 最大生命，任何血量都扛不住。";
+            else
+            {
+                // 重档合计倍数 K = RoundCount × f(Tier2MaxRatio) 现算（当前锚点下 = 0.84），禁手写
+                float heavyMultiple = rounds * SoulShockRules.DamageRatio(SoulShockRules.Tier2MaxRatio);
+                verdict = "—— 重档：" + rounds.ToString(CultureInfo.InvariantCulture) + " 轮合计超过基准血量 H 的 "
+                    + Fmt(heavyMultiple) + " 倍，多数构筑扛不住；实际生死看你当前血量/护盾与角色面板的动态上限。";
+            }
             return head + body + verdict + "这里的年份只是设计额度（不是真要去吸的环）；真拿同年的环来吸就按上述震荡算。"
-                + "（注意：以上按原始上限算，是没体质加成时的最坏情况；你有体质加成时震荡阈值更高（见上方两上限行），档位会更轻甚至不震荡。）";
+                + "（注意：以上按原始上限算，是没体质加成时的最坏情况；你有体质加成时震荡阈值更高（见上方两上限行），伤害会更轻甚至不震荡。）";
         }
 
         // ============================================================================================

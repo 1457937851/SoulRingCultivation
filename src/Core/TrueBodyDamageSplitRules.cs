@@ -173,8 +173,8 @@ namespace DouluoDalu
         private const int AllComponentCount = 10;
 
         /// <summary>
-        /// 主伤类型 = **取数值最大分量**（单源委托 <see cref="SoulWeaponRules.MainDamageType"/>；同值才按
-        /// 钝→斩→刺→火→冰→毒→雷→灵魂；全 0 ⇒ <see cref="SoulWeaponRules.None"/>）。
+        /// 主伤类型 = **取数值最大分量**（单源委托 <see cref="SoulWeaponRules.MainDamageType"/>；同值并列元素优先于物理
+        /// （fire→frost→poison→lightning→spirit 先、blunt→slash→pierce 后；Q25）；全 0 ⇒ <see cref="SoulWeaponRules.None"/>）。
         /// <para>工具分量（劈/镐）**不参与**主伤类型判定（沿用 `SoulWeaponRules.MainDamageType` 的 8 口径语义）。</para>
         /// </summary>
         public static string MainDamageType(in TrueBodyDamageVector asset)

@@ -43,11 +43,11 @@ namespace DouluoDalu
         /// <summary>两次请求之间的最小间隔（秒）：4 req/s，200 条定义最坏 ~50s 拉完。</summary>
         public const float MinRequestIntervalSeconds = 0.25f;
 
-        /// <summary>单次请求在途超时（秒）：超时视为丢包，计入重试。</summary>
-        public const float RequestTimeoutSeconds = 5f;
+        /// <summary>单次请求在途超时（秒）：超时视为丢包，计入重试（mp-client-restrict-relax R6：5→10）。</summary>
+        public const float RequestTimeoutSeconds = 10f;
 
-        /// <summary>单条目重试上限：超限即失败收敛（不无限重发打爆对端）。</summary>
-        public const int MaxRetriesPerItem = 3;
+        /// <summary>单条目重试上限：超限即失败收敛（不无限重发打爆对端；mp-client-restrict-relax R6：3→5）。</summary>
+        public const int MaxRetriesPerItem = 5;
     }
 
     /// <summary>清单条目：一个 skill_id 对应的规范化定义哈希（小写十六进制 SHA256）。</summary>

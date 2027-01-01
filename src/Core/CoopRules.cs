@@ -34,6 +34,12 @@ namespace DouluoDalu
     // 网络目标 Peer ID 提取、PvP 友敌矩阵与 60m 协同经验共享规则
     public static class CoopRules
     {
+        /// <summary>
+        /// mp-client-restrict-relax（R7）：非 ZDO Owner 客机封装地面魂环时等待房主原子移交的上限（秒）。
+        /// 原为 0.5s（高延迟联机容易被提前取消），放宽到 2s 给网络余量；超时文案不变。
+        /// </summary>
+        public const float GroundRingOwnershipWaitSeconds = 2f;
+
         public static long ResolveTargetPeerId(long zdoidUserId, long zdoOwnerId, long fallbackZNetUid)
         {
             if (zdoidUserId != 0L) return zdoidUserId;

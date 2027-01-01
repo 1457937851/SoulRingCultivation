@@ -175,10 +175,11 @@ namespace DouluoDalu.Tests
             var limits = Limits();
             DdEntityKind kind;
             string detail;
-            var verdict = Judge(new DdEntityBudgetSnapshot { Summon = 5 }, new PlannedEntityAdd { Summon = 2 }, limits, out detail, out kind);
+            // [规格同步 · mp-client-restrict-relax R9] 预算上限 6→8（不是放宽，仍钉上限超 1 必拒）
+            var verdict = Judge(new DdEntityBudgetSnapshot { Summon = 7 }, new PlannedEntityAdd { Summon = 2 }, limits, out detail, out kind);
             Assert.Equal(DdEntityBudgetVerdict.OverLimit, verdict);
             Assert.Equal(DdEntityKind.Summon, kind);
-            Assert.Contains("6", detail); // 上限 6 进人话
+            Assert.Contains("8", detail); // 上限 8 进人话
         }
 
         [Fact]
@@ -188,7 +189,7 @@ namespace DouluoDalu.Tests
             DdEntityKind kind;
             string detail;
             Assert.Equal(DdEntityBudgetVerdict.Allowed,
-                Judge(new DdEntityBudgetSnapshot { Summon = 6 }, new PlannedEntityAdd { Summon = 0 }, limits, out detail, out kind));
+                Judge(new DdEntityBudgetSnapshot { Summon = 8 }, new PlannedEntityAdd { Summon = 0 }, limits, out detail, out kind));
         }
 
         [Fact]
@@ -197,7 +198,7 @@ namespace DouluoDalu.Tests
             var limits = Limits();
             DdEntityKind kind;
             string detail;
-            var verdict = Judge(new DdEntityBudgetSnapshot { Zone = 4 }, new PlannedEntityAdd { Zone = 1 }, limits, out detail, out kind);
+            var verdict = Judge(new DdEntityBudgetSnapshot { Zone = 6 }, new PlannedEntityAdd { Zone = 1 }, limits, out detail, out kind);
             Assert.Equal(DdEntityBudgetVerdict.OverLimit, verdict);
             Assert.Equal(DdEntityKind.Zone, kind);
         }
@@ -205,12 +206,12 @@ namespace DouluoDalu.Tests
         [Fact]
         public void Allows_ZoneFull_ButPlanAddsNoZone_Allowed()
         {
-            // P1-3：已有 4 片域时放纯伤害技/无实体计划不得被误拒（只有本次计划新增该 kind 才核账）
+            // P1-3：已有 6 片域时放纯伤害技/无实体计划不得被误拒（只有本次计划新增该 kind 才核账）
             var limits = Limits();
             DdEntityKind kind;
             string detail;
             Assert.Equal(DdEntityBudgetVerdict.Allowed,
-                Judge(new DdEntityBudgetSnapshot { Zone = 4 }, new PlannedEntityAdd(), limits, out detail, out kind));
+                Judge(new DdEntityBudgetSnapshot { Zone = 6 }, new PlannedEntityAdd(), limits, out detail, out kind));
         }
 
         [Fact]
@@ -220,7 +221,7 @@ namespace DouluoDalu.Tests
             DdEntityKind kind;
             string detail;
             Assert.Equal(DdEntityBudgetVerdict.OverLimit,
-                Judge(new DdEntityBudgetSnapshot { Trap = 4 }, new PlannedEntityAdd { Trap = 1 }, limits, out detail, out kind));
+                Judge(new DdEntityBudgetSnapshot { Trap = 6 }, new PlannedEntityAdd { Trap = 1 }, limits, out detail, out kind));
         }
 
         [Fact]
@@ -229,7 +230,7 @@ namespace DouluoDalu.Tests
             var limits = Limits();
             DdEntityKind kind;
             string detail;
-            var verdict = Judge(new DdEntityBudgetSnapshot { Projectile = 10 }, new PlannedEntityAdd { Projectile = 5 }, limits, out detail, out kind);
+            var verdict = Judge(new DdEntityBudgetSnapshot { Projectile = 14 }, new PlannedEntityAdd { Projectile = 3 }, limits, out detail, out kind);
             Assert.Equal(DdEntityBudgetVerdict.OverLimit, verdict);
             Assert.Equal(DdEntityKind.Projectile, kind);
         }
@@ -240,10 +241,10 @@ namespace DouluoDalu.Tests
             var limits = Limits();
             DdEntityKind kind;
             string detail;
-            // 各单类都不超（Zone 3/4、Trap 3/4、Summon 6/6、Projectile 5/12），但合计 12+5=17 > 16 → 合计拒
+            // 各单类都不超（Zone 5/6、Trap 5/6、Summon 8/8、Projectile 7/16），但合计 18+7=25 > 24 → 合计拒
             var verdict = Judge(
-                new DdEntityBudgetSnapshot { Zone = 3, Trap = 3, Summon = 6, Projectile = 0 },
-                new PlannedEntityAdd { Projectile = 5 }, limits, out detail, out kind);
+                new DdEntityBudgetSnapshot { Zone = 5, Trap = 5, Summon = 8, Projectile = 0 },
+                new PlannedEntityAdd { Projectile = 7 }, limits, out detail, out kind);
             Assert.Equal(DdEntityBudgetVerdict.OverLimit, verdict);
             Assert.Contains("合计", detail);
         }

@@ -26,6 +26,8 @@ namespace DouluoDalu
         DomainCrossing = 2,
         /// <summary>目标在服务器视角不可解析，或不在该定义 targeting 过滤的可见集合内。</summary>
         BadTarget = 3,
+        /// <summary>mp-client-restrict-relax（R5）：服务器对同一玩家的传送请求频率上限（每 10 秒 N 次）。</summary>
+        RateLimited = 4,
     }
 
     /// <summary>一次他人传送请求的服务器判定结果（纯数据，可序列化上报 14 单治理面板）。</summary>
@@ -97,9 +99,15 @@ namespace DouluoDalu
 
         /// <summary>
         /// `swap_caster` 的目标端落点漂移容差（米）：友军换位的落点是「我的施法前位置」的扫掠结果，
-        /// 两边地形/胶囊不同必有差；其余 mode 仍用 1 米（旧行为逐位不变）。
+        /// 两边地形/胶囊不同必有差；其余 mode 用 <see cref="DeliverDriftToleranceMeters"/>（旧 1m）。
         /// </summary>
         public const float SwapCasterDriftToleranceMeters = 2.5f;
+
+        /// <summary>
+        /// 非 `swap_caster` 模式的目标端落点漂移容差（米）：mp-client-restrict-relax（R5）1m → 2m
+        /// （目标端地形/胶囊/区块未就绪导致的 1m 级偏差不再拒；可站扫掠与区块就绪两道门仍保留）。
+        /// </summary>
+        public const float DeliverDriftToleranceMeters = 2f;
 
         /// <summary>水平距离（Core 不引 UnityEngine，分量入参；与 <see cref="SkillDashAuditRules.HorizontalDistance"/> 同口径）。</summary>
         public static float HorizontalDistance(float dx, float dz)
@@ -342,6 +350,8 @@ namespace DouluoDalu
                     return "落点跨越地牢/室内边界" + tail;
                 case (int)SkillTeleportReasonCode.BadTarget:
                     return "目标不在该技能的可作用范围内" + tail;
+                case (int)SkillTeleportReasonCode.RateLimited:
+                    return "传送请求过于频繁，请稍后再试" + tail;
                 default:
                     return "服务器拒绝了这次位移" + tail;
             }

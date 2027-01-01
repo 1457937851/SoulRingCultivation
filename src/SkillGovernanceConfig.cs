@@ -116,8 +116,8 @@ namespace DouluoDalu
                 new ConfigDescription("自定义定义 max_targets 硬上限（缺省 0=不限不碰基线；基线零使用，默认 24 ≈ 旧结构硬顶 16 的 1.5 倍）", null, new ConfigurationManagerAttributes { IsAdminOnly = true }));
             CfgMaxSummonsPerCast = plugin.Config.Bind("治理-参数钳制", "召唤单次上限", 5,
                 new ConfigDescription("单次施放召唤数量硬上限（2026-12-09 拆闸：工坊写门 = 5，与同屏上限 3~5 口径对齐；Boss 自有审计不读本值）", null, new ConfigurationManagerAttributes { IsAdminOnly = true }));
-            CfgMaxSummonsPerPlayer = plugin.Config.Bind("治理-参数钳制", "召唤合计上限", 6,
-                new ConfigDescription("每玩家同时存在的召唤实体合计上限（施放前预算门拒绝；6 = 两个 3 只技）", null, new ConfigurationManagerAttributes { IsAdminOnly = true }));
+            CfgMaxSummonsPerPlayer = plugin.Config.Bind("治理-参数钳制", "召唤合计上限", 8,
+                new ConfigDescription("每玩家同时存在的召唤实体合计上限（施放前预算门拒绝；8 允许「5+3」或「4+4」）", null, new ConfigurationManagerAttributes { IsAdminOnly = true }));
             CfgMaxProjectiles = plugin.Config.Bind("治理-参数钳制", "投射物上限", 12,
                 new ConfigDescription("单次施放投射物数量硬上限（与齐射既有上限 OrbitVolleyRules.MaxVolleyCount 同一常量）", null, new ConfigurationManagerAttributes { IsAdminOnly = true }));
             CfgMaxChannelSeconds = plugin.Config.Bind("治理-参数钳制", "引导时长上限秒", 1800f,
@@ -133,14 +133,14 @@ namespace DouluoDalu
                 new ConfigDescription("友军传送距离上限·米（沿用既有 40m 上限，不收紧）", null, new ConfigurationManagerAttributes { IsAdminOnly = true }));
             CfgFriendlyTeleportCount = plugin.Config.Bind("治理-传送钳制", "友军数量", 8,
                 new ConfigDescription("单次施放可传送的友军数量上限（旧结构硬顶 16 保留为最终防线）", null, new ConfigurationManagerAttributes { IsAdminOnly = true }));
-            CfgTeleportRequestsPerWindow = plugin.Config.Bind("治理-传送钳制", "请求速率每10秒", 3,
-                new ConfigDescription("每玩家每 10 秒最多发起的他人传送请求次数（吸收长引导重复拉人的破坏力）", null, new ConfigurationManagerAttributes { IsAdminOnly = true }));
+            CfgTeleportRequestsPerWindow = plugin.Config.Bind("治理-传送钳制", "请求速率每10秒", 8,
+                new ConfigDescription("每玩家每 10 秒最多发起的他人传送请求次数（超限回一句「传送请求过于频繁，请稍后再试」）", null, new ConfigurationManagerAttributes { IsAdminOnly = true }));
 
             // S20/A14（2026-12-17 尘拍板）：预算阈值（已弃用死键）+ VFX节流秒（本机特效节流）⇒ 本地不同步（IsAdminOnly=false）。
             CfgBudgetThreshold = plugin.Config.Bind("治理-性能预算", "预算阈值", 30f,
                 new ConfigDescription("【已弃用 2026-12-10】G28 派生预算阈值已退役（积分制警告线恒 0，剩余积分 < 0 红字，保存/投稿/导入拦截）。键保留只为 cfg 身份不破（1.0 前不删不换名），当前不再参与任何判据", null, new ConfigurationManagerAttributes { IsAdminOnly = false }));
-            CfgMaxEntityTotal = plugin.Config.Bind("治理-性能预算", "每玩家实体合计", 16,
-                new ConfigDescription("每玩家同时存在的实体合计预算（域/陷阱/召唤/投射物四类合计；超预算拒绝施放）", null, new ConfigurationManagerAttributes { IsAdminOnly = true }));
+            CfgMaxEntityTotal = plugin.Config.Bind("治理-性能预算", "每玩家实体合计", 24,
+                new ConfigDescription("每玩家同时存在的实体合计预算（域/陷阱/召唤/投射物四类合计；超预算拒绝施放；默认 24）", null, new ConfigurationManagerAttributes { IsAdminOnly = true }));
             CfgVfxThrottleSeconds = plugin.Config.Bind("治理-性能预算", "VFX节流秒", 0.25f,
                 new ConfigDescription("同一特效键两次生成的最小间隔·秒（0 = 不节流；0.25 与状态位发包去抖同量级）", null, new ConfigurationManagerAttributes { IsAdminOnly = false }));
 

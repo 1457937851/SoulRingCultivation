@@ -32,11 +32,13 @@ namespace DouluoDalu
         // 成长路线批 B2（spec §2.4）：growth 子对象权威/观测快照（同 food 口径：独立于 S1 15 键）。
         private static readonly Dictionary<string, string> s_lastAuthoritativeGrowth = new Dictionary<string, string>(StringComparer.Ordinal);
         private static readonly Dictionary<string, string> s_lastObservedGrowth = new Dictionary<string, string>(StringComparer.Ordinal);
-        private static readonly Queue<WorldMutationIntent> s_strongQueue = new Queue<WorldMutationIntent>();
+        private static readonly WorldMutationStrongQueue s_strongQueue = new WorldMutationStrongQueue();
         private static readonly List<WorldMutationPendingEntry> s_expiredScratch = new List<WorldMutationPendingEntry>();
         private static readonly Dictionary<long, List<string>> s_syncChunks = new Dictionary<long, List<string>>();
         private static readonly Dictionary<long, int> s_syncChunkCount = new Dictionary<long, int>();
         private static readonly Dictionary<long, SkillRateLimitWindow> s_mutationWindows = new Dictionary<long, SkillRateLimitWindow>();
+        // mp-client-restrict-relax（R3 · Q1）：服务端 reqId 幂等备忘表（只记强 op，命中即重发上次 ack，绝不再 Apply）。
+        private static readonly WorldMutationAckMemoTable s_ackMemo = new WorldMutationAckMemoTable();
 
         private static bool s_synced;
         private static bool s_strongInFlight;
@@ -44,8 +46,16 @@ namespace DouluoDalu
         private static long s_nextProfileReqId;
         private static float s_nextProfileRequestAt;
         private static float s_nextWeakReportAt;
+        private static float s_nextStrongSendAt;
         private static bool s_notSyncedLogged;
-        private static bool s_profileSyncFatal;
+        // mp-client-restrict-relax（R1）：连续超时触顶后的自检重拉窗（进只读前的最后一道自愈）。
+        private static bool s_readOnlySelfCheckActive;
+        private static float s_readOnlySelfCheckUntil;
+        // mp-client-restrict-relax（R8）：ProfileSync 被拒后周期重试（取代旧 s_profileSyncFatal 永久放弃）。
+        private static float s_profileSyncRejectedUntil;
+        private static bool s_profileSyncRejectedLogged;
+        // mp-client-restrict-relax（R10）：空 Player 时 purge 推迟到下一拍幂等补做。
+        private static bool s_purgeRetryPending;
 
         public static bool IsSynced { get { return s_synced; } }
         public static int PendingCount { get { return s_pending.Count; } }
@@ -69,14 +79,20 @@ namespace DouluoDalu
             s_syncChunks.Clear();
             s_syncChunkCount.Clear();
             s_mutationWindows.Clear();
+            s_ackMemo.Clear();
             s_synced = false;
             s_strongInFlight = false;
             s_consecutiveFailures = 0;
             s_nextProfileReqId = 0L;
             s_nextProfileRequestAt = 0f;
             s_nextWeakReportAt = 0f;
+            s_nextStrongSendAt = 0f;
             s_notSyncedLogged = false;
-            s_profileSyncFatal = false;
+            s_readOnlySelfCheckActive = false;
+            s_readOnlySelfCheckUntil = 0f;
+            s_profileSyncRejectedUntil = 0f;
+            s_profileSyncRejectedLogged = false;
+            s_purgeRetryPending = false;
         }
 
         // ========================================================================================
@@ -102,12 +118,26 @@ namespace DouluoDalu
             if (!TryGetServerPeerId(out serverPeerId)) return;
             if (!s_synced)
             {
-                if (!s_profileSyncFatal && now >= s_nextProfileRequestAt)
+                // mp-client-restrict-relax（R1）：自检窗到期仍未拿回权威档 ⇒ 真进只读（顺序先于 SendProfileRequest）。
+                if (s_readOnlySelfCheckActive && now >= s_readOnlySelfCheckUntil)
+                {
+                    s_readOnlySelfCheckActive = false;
+                    s_readOnlySelfCheckUntil = 0f;
+                    WorldProfileRuntime.MarkClientChannelReadOnly();
+                    DouluoPlugin.ShowMsg(WorldMutationClientRules.ChannelReadOnlyPromptZh);
+                    AdminAuditLog.Log(WorldMutationClientRules.AuditOpChannelReadOnly, "client", "mutation",
+                        s_consecutiveFailures.ToString(CultureInfo.InvariantCulture), "readonly",
+                        WorldMutationClientRules.ChannelReadOnlyPromptZh);
+                }
+                if (now >= s_nextProfileRequestAt && now >= s_profileSyncRejectedUntil)
                 {
                     SendProfileRequest(serverPeerId, now);
                 }
                 return;
             }
+            // mp-client-restrict-relax（R10）：空 Player 时推迟的老档清理在已同步后幂等补做（IsPurged 保证幂等）。
+            if (s_purgeRetryPending) PurgeClientCharacterSide();
+            StartNextStrong();
             PollClientFoodDiff();
             SweepExpired(now);
             WeakReport(localSoul, serverPeerId, now);
@@ -129,6 +159,14 @@ namespace DouluoDalu
             if (localSoul == null) return;
             if (now < s_nextWeakReportAt) return;
             s_nextWeakReportAt = now + WorldProfileStoreRules.FlushIntervalSeconds;
+            // bug 01 护栏：客机本地无魂而权威基线有魂 ⇒ 本次弱上报（Spirit/Cooldowns）不得发出。
+            bool persistCd = DouluoPlugin.CfgPersistCooldowns != null && DouluoPlugin.CfgPersistCooldowns.Value;
+            string authSoulId = SoulSaveCodec.Decode(s_lastAuthoritative, 50f, persistCd).SoulId ?? "";
+            if (WorldMutationDiffRules.ShouldSuppressWeakReport(localSoul.SoulId, authSoulId))
+            {
+                LogWarning("weak report suppressed: local soul blank against authoritative");
+                return;
+            }
             if (!float.IsNaN(localSoul.Spirit) && !float.IsInfinity(localSoul.Spirit))
             {
                 var p = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -210,6 +248,7 @@ namespace DouluoDalu
             if (s == null || WorldProfileStore.IsServerProcess) return;
             if (!s_synced)
             {
+                s.ConsumePendingExpGrant();
                 if (!s_notSyncedLogged)
                 {
                     s_notSyncedLogged = true;
@@ -220,7 +259,19 @@ namespace DouluoDalu
             bool persistCd = DouluoPlugin.CfgPersistCooldowns != null && DouluoPlugin.CfgPersistCooldowns.Value;
             SoulSaveData before = SoulSaveCodec.Decode(s_lastObserved, 50f, persistCd);
             SoulSaveData after = s.ToSaveData(persistCd);
-            List<WorldMutationIntent> intents = WorldMutationDiffRules.DeriveIntents(before, after);
+            if (WorldMutationDiffRules.IsBlankSoulReset(before, after))
+            {
+                // bug 01：本地空白 vs 非空基线 ⇒ 不派生意图、不把观测基线改成空白；丢弃挂起实发额，
+                // 标记会话失步，下一拍 TickClient 会重发 ProfileRequest 从房主重拉权威档覆盖本地（自愈）。
+                // 注：本分支不调 s_pending.Clear()/s_strongQueue.Clear()，依赖 ApplyProfileSyncOk 的清理。
+                s.ConsumePendingExpGrant();
+                LogWarning("blank local soul against non-blank baseline -> mutation suppressed, resync requested");
+                s_synced = false;
+                s_nextProfileRequestAt = 0f;
+                s_notSyncedLogged = false;
+                return;
+            }
+            List<WorldMutationIntent> intents = WorldMutationDiffRules.DeriveIntents(before, after, s.ConsumePendingExpGrant());
             UpdateObserved(after, persistCd);
             for (int i = 0; i < intents.Count; i++)
             {
@@ -274,12 +325,35 @@ namespace DouluoDalu
             return new Dictionary<string, string>(s_lastObservedGrowth, StringComparer.Ordinal);
         }
 
+        /// <summary>
+        /// bug 01：会话权威快照只读副本（SoulState 15 键）。无快照返回空字典。
+        /// 用途：客机 Player 重建（死亡复活）时 Ensure 的回灌读源；调用方不得改写返回值以外的东西。
+        /// </summary>
+        public static Dictionary<string, string> AuthoritativeSoulSnapshot()
+        {
+            return new Dictionary<string, string>(s_lastAuthoritative, StringComparer.Ordinal);
+        }
+
+        /// <summary>
+        /// bug 01（M-A1）：客机回灌（Ensure 从会话权威快照建 SoulState）之后，把观测基线对齐到
+        /// 本次实际载入的本地态。不这样做：s_lastObserved 可能是「已 Save 未 ack」的乐观态，而回灌来源
+        /// s_lastAuthoritative 是较旧的房主确认态 ⇒ 下一次 Save 会把差量派成反向删除意图（OpRemoveRing 等）。
+        /// </summary>
+        public static void MarkObservedFromClientSoul(SoulState s)
+        {
+            if (s == null || !s_synced) return;
+            bool persistCd = DouluoPlugin.CfgPersistCooldowns != null && DouluoPlugin.CfgPersistCooldowns.Value;
+            UpdateObserved(s.ToSaveData(persistCd), persistCd);
+        }
+
         private static void StartNextStrong()
         {
             if (s_strongInFlight || s_strongQueue.Count == 0) return;
+            if (Time.time < s_nextStrongSendAt) return;
             long serverPeerId;
             if (!TryGetServerPeerId(out serverPeerId)) return;
             WorldMutationIntent intent = s_strongQueue.Dequeue();
+            if (intent == null) return;
             long reqId = s_pending.NextRequestId();
             string paramJson = WorldMutationWire.SerializeStringMap(intent.Param);
             string error;
@@ -288,6 +362,8 @@ namespace DouluoDalu
                 LogWarning("pending add failed: " + (error ?? ""));
                 return;
             }
+            WorldMutationPendingEntry sentEntry;
+            if (s_pending.TryGet(reqId, out sentEntry) && sentEntry != null) sentEntry.Retries = intent.Retries;
             var evidence = new Dictionary<string, string>(StringComparer.Ordinal);
             if (WorldMutationOps.IsIrreversible(intent.OpCode)) evidence["confirmed"] = "1";
             var pkg = new ZPackage();
@@ -296,6 +372,7 @@ namespace DouluoDalu
             pkg.Write(paramJson);
             pkg.Write(WorldMutationWire.SerializeStringMap(evidence));
             s_strongInFlight = true;
+            s_nextStrongSendAt = Time.time + WorldMutationClientRules.StrongMinSendIntervalSeconds;
             ZRoutedRpc.instance.InvokeRoutedRPC(serverPeerId, RpcMutation, pkg);
         }
 
@@ -313,8 +390,43 @@ namespace DouluoDalu
                     LogWarning("weak report timeout op=" + e.OpCode.ToString(CultureInfo.InvariantCulture));
                     continue;
                 }
+                // mp-client-restrict-relax（R3 · Q1）：超时先按原 reqId 重发（不回滚、不清队列），
+                // 重发期间只计 1 次通道超时（R1 口径）；重发次数用尽才回落 HandleStrongFailure 原语义。
+                if (WorldMutationClientRules.ShouldResendAfterTimeout(e.Retries) && TryResendTimedOut(e, now))
+                {
+                    NoteChannelTimeout(true, WorldMutationErrorCode.None, "");
+                    continue;
+                }
                 HandleStrongFailure(true, WorldMutationErrorCode.None, "");
             }
+        }
+
+        /// <summary>mp-client-restrict-relax（R3）：超时重发（同一个 reqId，服务端 memo 去重保证不双算）。</summary>
+        private static bool TryResendTimedOut(WorldMutationPendingEntry entry, float now)
+        {
+            if (entry == null) return false;
+            long serverPeerId;
+            if (!TryGetServerPeerId(out serverPeerId)) return false;
+            string err;
+            if (!s_pending.TryAdd(entry.RequestId, entry.OpCode, entry.ParamJson, false, now, out err))
+            {
+                LogWarning("pending resend add failed: " + (err ?? ""));
+                return false;
+            }
+            WorldMutationPendingEntry resentEntry;
+            if (s_pending.TryGet(entry.RequestId, out resentEntry) && resentEntry != null) resentEntry.Retries = entry.Retries + 1;
+            var evidence = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (WorldMutationOps.IsIrreversible(entry.OpCode)) evidence["confirmed"] = "1";
+            var pkg = new ZPackage();
+            pkg.Write(entry.RequestId);
+            pkg.Write(entry.OpCode);
+            pkg.Write(entry.ParamJson ?? "");
+            pkg.Write(WorldMutationWire.SerializeStringMap(evidence));
+            s_strongInFlight = true;
+            s_nextStrongSendAt = Time.time + WorldMutationClientRules.StrongMinSendIntervalSeconds;
+            LogWarning("strong timeout -> resend op=" + entry.OpCode + " retries=" + (entry.Retries + 1));
+            ZRoutedRpc.instance.InvokeRoutedRPC(serverPeerId, RpcMutation, pkg);
+            return true;
         }
 
         private static void HandleStrongFailure(bool timeout, WorldMutationErrorCode code, string errZh)
@@ -322,28 +434,52 @@ namespace DouluoDalu
             s_strongInFlight = false;
             if (WorldMutationClientRules.ShouldRollback(false))
             {
+                // mp-client-restrict-relax（R2）：只回滚失败那条的后果，不再清空强队列（其余合法意图继续发）。
                 RollbackToAuthoritative();
-                s_strongQueue.Clear();
             }
             string prompt = timeout
                 ? WorldMutationClientRules.TimeoutPromptZhLocalized()
                 : WorldMutationClientRules.RejectPromptZh(errZh);
             DouluoPlugin.ShowMsg(prompt);
             LogWarning("strong mutation failed timeout=" + (timeout ? "true" : "false") + " code=" + code + " detail=" + (errZh ?? ""));
-            if (WorldMutationClientRules.ShouldCountFailure(false))
+            NoteChannelTimeout(timeout, code, errZh);
+        }
+
+        /// <summary>
+        /// mp-client-restrict-relax（R1/R3）：计通道失败 + 审计 + 只读判定（不含回滚、不含弹字）。
+        /// 由 HandleStrongFailure（业务拒绝/超时用尽）与 SweepExpired（重发中途）共用；
+        /// 只有「强且超时」计入失败；触顶后先自检重拉 ProfileSync（进只读前的自愈出口），自检再失败才真进只读。
+        /// </summary>
+        private static void NoteChannelTimeout(bool timeout, WorldMutationErrorCode code, string errZh)
+        {
+            if (!WorldMutationClientRules.ShouldCountChannelFailure(false, timeout)) return;
+            s_consecutiveFailures++;
+            AdminAuditLog.Log(WorldMutationClientRules.AuditOpMutateReject, "client", "mutation",
+                timeout ? "timeout" : code.ToString(), "failed", string.IsNullOrEmpty(errZh) ? "" : errZh);
+            if (!WorldMutationClientRules.ReachesChannelReadOnly(s_consecutiveFailures)) return;
+            if (!s_readOnlySelfCheckActive)
             {
-                s_consecutiveFailures++;
-                AdminAuditLog.Log(WorldMutationClientRules.AuditOpMutateReject, "client", "mutation",
-                    timeout ? "timeout" : code.ToString(), "failed", string.IsNullOrEmpty(errZh) ? prompt : errZh);
-                if (WorldMutationClientRules.ReachesChannelReadOnly(s_consecutiveFailures))
-                {
-                    WorldProfileRuntime.MarkClientChannelReadOnly();
-                    DouluoPlugin.ShowMsg(WorldMutationClientRules.ChannelReadOnlyPromptZh);
-                    AdminAuditLog.Log(WorldMutationClientRules.AuditOpChannelReadOnly, "client", "mutation",
-                        s_consecutiveFailures.ToString(CultureInfo.InvariantCulture), "readonly",
-                        WorldMutationClientRules.ChannelReadOnlyPromptZh);
-                }
+                s_readOnlySelfCheckActive = true;
+                s_readOnlySelfCheckUntil = Time.time + WorldMutationClientRules.ReadOnlySelfCheckSeconds;
+                s_synced = false;
+                s_nextProfileRequestAt = 0f;
+                // 审察注意点②：自检期间 TickClient 走 !s_synced 早退（不再泵队/扫超时）⇒
+                // 在飞/挂起/队列残留必须顺手复位，防重拉成功后陈旧 delta 意图再发双算。
+                s_strongInFlight = false;
+                s_pending.Clear();
+                s_strongQueue.Clear();
+                s_nextStrongSendAt = 0f;
+                DouluoPlugin.ShowMsg(WorldMutationClientRules.ChannelSelfCheckPromptZh);
+                AdminAuditLog.Log(WorldMutationClientRules.AuditOpChannelReadOnly, "client", "mutation",
+                    s_consecutiveFailures.ToString(CultureInfo.InvariantCulture), "selfcheck",
+                    WorldMutationClientRules.ChannelSelfCheckPromptZh);
+                return;
             }
+            WorldProfileRuntime.MarkClientChannelReadOnly();
+            DouluoPlugin.ShowMsg(WorldMutationClientRules.ChannelReadOnlyPromptZh);
+            AdminAuditLog.Log(WorldMutationClientRules.AuditOpChannelReadOnly, "client", "mutation",
+                s_consecutiveFailures.ToString(CultureInfo.InvariantCulture), "readonly",
+                WorldMutationClientRules.ChannelReadOnlyPromptZh);
         }
 
         private static void RollbackToAuthoritative()
@@ -424,18 +560,26 @@ namespace DouluoDalu
 
         private static void HandleProfileSyncRejected(WorldMutationErrorCode code)
         {
-            string prompt = WorldMutationClientRules.SyncRejectedPromptZh(code, WorldMutationErrorZh.Of(code));
-            DouluoPlugin.ShowMsg(prompt);
-            LogWarning("profile sync rejected code=" + code);
+            // mp-client-restrict-relax（R8）：被拒不再「本会话永久放弃」⇒ 15s 周期重试 + 软只读（成功可自愈）。
+            // 首次弹字（原 SyncRejectedPromptZh），后续只记 warning（防刷屏）。
+            if (!s_profileSyncRejectedLogged)
+            {
+                s_profileSyncRejectedLogged = true;
+                DouluoPlugin.ShowMsg(WorldMutationClientRules.SyncRejectedPromptZh(code, WorldMutationErrorZh.Of(code)));
+            }
+            LogWarning("profile sync rejected code=" + code + " (retry in " + WorldMutationClientRules.ProfileSyncRejectedRetrySeconds + "s)");
+            // R1 审察注意点①：清自检状态，否则 24s 截止会把 R8 的软只读压回硬只读。
+            s_readOnlySelfCheckActive = false;
+            s_readOnlySelfCheckUntil = 0f;
+            s_profileSyncRejectedUntil = Time.time + WorldMutationClientRules.ProfileSyncRejectedRetrySeconds;
             if (code == WorldMutationErrorCode.ProfileReadOnly)
             {
-                s_profileSyncFatal = true;
-                WorldProfileRuntime.MarkClientChannelReadOnly();
+                // 拒绝原因不变（仍拒）；只读改为软只读（ProfileSync 成功后由 ApplyProfileSyncOk 解除）。
+                WorldProfileRuntime.MarkProfileSyncReadOnly();
             }
             else if (code == WorldMutationErrorCode.IdentityConflict)
             {
-                s_profileSyncFatal = true;
-                WorldProfileRuntime.MarkFailClosedReadOnly();
+                WorldProfileRuntime.MarkProfileSyncReadOnly();
             }
         }
 
@@ -451,6 +595,12 @@ namespace DouluoDalu
             s_strongQueue.Clear();
             s_strongInFlight = false;
             s_consecutiveFailures = 0;
+            s_readOnlySelfCheckActive = false;
+            s_readOnlySelfCheckUntil = 0f;
+            s_profileSyncRejectedUntil = 0f;
+            s_profileSyncRejectedLogged = false;
+            // mp-client-restrict-relax（R8）：解除 ProfileSync 软只读（必须先于 ApplyAuthoritativeToLocal，防被 ApplyLoadResult 覆盖回只读）。
+            WorldProfileRuntime.ClearProfileSyncReadOnly();
             // 顺序锁（客机版 spec §6.3）：先用权威值覆盖本地 SoulState，再清角色侧老档（收到 ok 回执前不得清）。
             // ProfileSync ok = 会话基线 ⇒ 全量应用（含 Spirit/Cooldowns），不保留运行态。
             ApplyAuthoritativeToLocal(s_lastAuthoritative, WorldMutationClientRules.ShouldPreserveRuntimeState(true));
@@ -516,10 +666,17 @@ namespace DouluoDalu
         private static void PurgeClientCharacterSide()
         {
             Player p = Player.m_localPlayer;
-            if (p == null || p.m_customData == null) return;
-            if (LegacyCharacterPurgeRules.IsPurged(p.m_customData)) return;
+            if (p == null || p.m_customData == null)
+            {
+                // mp-client-restrict-relax（R10 · Q5）：空 Player 不再静默早退 ⇒ 记一行 warning + 下一拍幂等补做。
+                s_purgeRetryPending = true;
+                LogWarning("legacy purge deferred: local player not ready");
+                return;
+            }
+            if (LegacyCharacterPurgeRules.IsPurged(p.m_customData)) { s_purgeRetryPending = false; return; }
             PurgeResult purged = LegacyCharacterPurgeRules.Purge(p.m_customData);
             LegacyCharacterPurgeRules.MarkPurged(p.m_customData);
+            s_purgeRetryPending = false;
             LogInfo("legacy character data purged (after profile sync ok) keys=" + purged.RemovedCount.ToString(CultureInfo.InvariantCulture));
         }
 
@@ -581,6 +738,26 @@ namespace DouluoDalu
             {
                 LogWarning("weak mutation rejected op=" + entry.OpCode.ToString(CultureInfo.InvariantCulture) + " code=" + code);
                 return;
+            }
+            // mp-fix-world-mutation-sync（issue 04）：RateLimited 是瞬态拒绝 ⇒ 退避重试（不回滚/不弹不合法/不计失败）；
+            // 重试耗尽或其它拒绝码 ⇒ 回落 HandleStrongFailure 原语义。
+            if (!entry.Weak && WorldMutationClientRules.ShouldDeferRateLimit(code, entry.Retries))
+            {
+                s_strongInFlight = false;
+                Dictionary<string, string> retryParam;
+                if (WorldMutationWire.TryParseStringMap(entry.ParamJson, out retryParam) && retryParam != null)
+                {
+                    s_strongQueue.PushFront(new WorldMutationIntent
+                    {
+                        OpCode = entry.OpCode,
+                        Param = retryParam,
+                        Weak = false,
+                        Retries = entry.Retries + 1
+                    });
+                    s_nextStrongSendAt = Time.time + WorldMutationClientRules.RateLimitedRetryDelaySeconds;
+                    LogWarning("rate limited -> defer op=" + entry.OpCode + " retries=" + (entry.Retries + 1));
+                    return;
+                }
             }
             HandleStrongFailure(false, code, detail);
         }
@@ -705,6 +882,14 @@ namespace DouluoDalu
             int opCode = pkg.ReadInt();
             string paramJson = pkg.ReadString() ?? "";
             string evidenceJson = pkg.ReadString() ?? "";
+            // mp-client-restrict-relax（R3 · Q1）：reqId 幂等备忘表（只记强 op）——重发的同一 reqId 命中即重发上次 ack，
+            // 绝不再 Apply（插在任何 BindOrVerify / 准入 / 限速 / Apply 之前；不绕过任何准入）。
+            WorldMutationAckMemo memo;
+            if (s_ackMemo.TryGet(sender, reqId, out memo) && memo != null)
+            {
+                SendMutationAck(sender, memo.ReqId, memo.Ok, memo.Code, memo.ErrZh, memo.ProfileJson, memo.FoodJson, memo.GrowthJson);
+                return;
+            }
             ZNetPeer peer = ZNet.instance.GetPeer(sender);
             if (peer == null) return; // 未就绪/未知 peer：静默丢弃
             WorldIdentityRules.WorldIdentityToken id = WorldIdentityHost.ResolvePeer(peer);
@@ -789,6 +974,14 @@ namespace DouluoDalu
             string profileJson = WorldMutationWire.SerializeStringMap(entry.Data);
             string foodJson = WorldMutationWire.SerializeStringMap(entry.Food);
             string growthJson = WorldMutationWire.SerializeStringMap(entry.Growth);
+            if (!WorldMutationRateLimit.IsWeakOp(opCode))
+            {
+                s_ackMemo.Record(sender, new WorldMutationAckMemo
+                {
+                    ReqId = reqId, Ok = true, Code = WorldMutationErrorCode.None, ErrZh = "",
+                    ProfileJson = profileJson, FoodJson = foodJson, GrowthJson = growthJson
+                });
+            }
             SendMutationAck(sender, reqId, true, WorldMutationErrorCode.None, "", profileJson, foodJson, growthJson);
         }
 
@@ -796,6 +989,14 @@ namespace DouluoDalu
             int opCode, WorldMutationErrorCode code, string detailOverride)
         {
             string detail = string.IsNullOrEmpty(detailOverride) ? WorldMutationErrorZh.Of(code) : detailOverride;
+            if (!WorldMutationRateLimit.IsWeakOp(opCode))
+            {
+                s_ackMemo.Record(sender, new WorldMutationAckMemo
+                {
+                    ReqId = reqId, Ok = false, Code = code, ErrZh = detail,
+                    ProfileJson = "", FoodJson = "", GrowthJson = ""
+                });
+            }
             SendMutationAck(sender, reqId, false, code, detail, "", "", "");
             string actor = !string.IsNullOrEmpty(id.PlayerId) ? "player:" + id.PlayerId : "peer";
             AdminAuditLog.Log(WorldMutationClientRules.AuditOpMutateReject, actor, "mutation",

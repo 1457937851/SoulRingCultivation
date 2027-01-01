@@ -156,6 +156,8 @@ namespace DouluoDalu
         public CharStatCardItem[] SecondaryCards { get; set; } = Array.Empty<CharStatCardItem>();
         public string ResistSectionTitle { get; set; } = "";
         public CharResistCardItem[] ResistCards { get; set; } = Array.Empty<CharResistCardItem>();
+        /// <summary>八系抗性卡下方说明行（上限动态随武魂：60% / 护甲与盾 70%）。</summary>
+        public string ResistCapNote { get; set; } = "";
         public IReadOnlyList<CharStatDetailItem> DamageDetails { get; set; } = Array.Empty<CharStatDetailItem>();
         public IReadOnlyList<CharStatDetailItem> DefenseDetails { get; set; } = Array.Empty<CharStatDetailItem>();
         public IReadOnlyList<CharStatDetailItem> OtherDetails { get; set; } = Array.Empty<CharStatDetailItem>();
@@ -366,6 +368,7 @@ namespace DouluoDalu
 
             vm.ResistSectionTitle = L.T("char_sec_resist");
             vm.ResistCards = resistCards;
+            vm.ResistCapNote = L.F("char_res_cap_note", Num(resCap, "0"));
 
             float boneElemSum = CleanFinite(src.BoneFireFlat) + CleanFinite(src.BoneFrostFlat)
                 + CleanFinite(src.BoneLightningFlat) + CleanFinite(src.BonePoisonFlat);

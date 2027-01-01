@@ -177,6 +177,10 @@ namespace DouluoDalu.Tests
             Assert.True(SkillTeleportTargetsResultPayload.TryParse(text, out code, out detail, out error), error);
             Assert.Equal((int)SkillTeleportReasonCode.TooFar, code);
             Assert.Equal("实测 14.2m，授权上限 10.0m", detail);
+            // mp-client-restrict-relax（R5）：新增 RateLimited=4 也在合法枚举闭集内（旧包不认会整包丢弃）
+            Assert.True(SkillTeleportTargetsResultPayload.TryParse(
+                SkillTeleportTargetsResultPayload.Serialize((int)SkillTeleportReasonCode.RateLimited, ""), out code, out detail, out error), error);
+            Assert.Equal((int)SkillTeleportReasonCode.RateLimited, code);
         }
 
         [Fact]

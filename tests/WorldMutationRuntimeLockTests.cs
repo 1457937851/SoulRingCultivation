@@ -136,7 +136,9 @@ namespace DouluoDalu.Tests
             string rt = Stripped("src", RuntimeFile);
             string commit = SourceLockKit.ExtractMethodBody(rt, "public static void OnClientCommit(SoulState s)");
             int syncGate = commit.IndexOf("if (!s_synced)", StringComparison.Ordinal);
-            int derive = commit.IndexOf("WorldMutationDiffRules.DeriveIntents(before, after)", StringComparison.Ordinal);
+            // [规格同步 · mp-fix-world-mutation-sync] 03 方案甲：DeriveIntents 改 3 参重载，第三参为本次实发经验额
+            // （仍断言 derive > syncGate：未同步前不得推导/不发 mutation，不是放宽）。
+            int derive = commit.IndexOf("WorldMutationDiffRules.DeriveIntents(before, after, s.ConsumePendingExpGrant())", StringComparison.Ordinal);
             Assert.True(syncGate > 0 && derive > syncGate, "未收到 ProfileSync ok 前不推导/不发 mutation（仅乐观副本）");
             string tick = SourceLockKit.ExtractMethodBody(rt, "public static void TickClient(SoulState localSoul, float now)");
             Assert.Contains("if (!s_synced)", tick);
@@ -202,8 +204,76 @@ namespace DouluoDalu.Tests
             string failure = SourceLockKit.ExtractMethodBody(rt, "private static void HandleStrongFailure(bool timeout, WorldMutationErrorCode code, string errZh)");
             Assert.Contains("WorldMutationClientRules.TimeoutPromptZh", failure);
             Assert.Contains("WorldMutationClientRules.RejectPromptZh(errZh)", failure);
-            Assert.Contains("WorldMutationClientRules.ReachesChannelReadOnly(s_consecutiveFailures)", failure);
-            Assert.Contains("AdminAuditLog.Log(WorldMutationClientRules.AuditOpMutateReject", failure);
+            // [规格同步 · mp-client-restrict-relax R1/R3] 计失败+审计随代码抽入 NoteChannelTimeout：
+            // 字面不变（仍断言存在），只是改锚到新方法体（不是放宽）。
+            string note = SourceLockKit.ExtractMethodBody(rt, "private static void NoteChannelTimeout(bool timeout, WorldMutationErrorCode code, string errZh)");
+            Assert.Contains("WorldMutationClientRules.ReachesChannelReadOnly(s_consecutiveFailures)", note);
+            Assert.Contains("AdminAuditLog.Log(WorldMutationClientRules.AuditOpMutateReject", note);
+        }
+
+        // ---------------- mp-client-restrict-relax（R1/R2/R3/R8/R10）：客机限制放宽批源码锁 ----------------
+
+        [Fact]
+        public void ClientRelax_Lock_NoQueueClearOnFailure_Resend_And_MemoIdempotency()
+        {
+            string rt = Stripped("src", RuntimeFile);
+            // ① HandleStrongFailure 体内不得再清强队列（R2：只删 s_strongQueue.Clear()；自检块的清队列在 NoteChannelTimeout 体内）。
+            string failure = SourceLockKit.ExtractMethodBody(rt, "private static void HandleStrongFailure(bool timeout, WorldMutationErrorCode code, string errZh)");
+            Assert.DoesNotContain("s_strongQueue.Clear()", failure);
+            Assert.Contains("WorldMutationClientRules.ShouldRollback(false)", failure);
+            Assert.Contains("RollbackToAuthoritative();", failure);
+            // ①b NoteChannelTimeout 体内：只计强超时 + 自检/只读判定都在这里（锚方法体，不是 HandleStrongFailure）。
+            string note = SourceLockKit.ExtractMethodBody(rt, "private static void NoteChannelTimeout(bool timeout, WorldMutationErrorCode code, string errZh)");
+            Assert.Contains("ShouldCountChannelFailure(false, timeout)", note);
+            Assert.Contains("ReachesChannelReadOnly(s_consecutiveFailures)", note);
+            Assert.Contains("AuditOpMutateReject", note);
+            // ⑨ 自检触发点顺手复位在飞/挂起/队列/节流（审察注意点②）
+            Assert.Contains("s_readOnlySelfCheckActive = true;", note);
+            Assert.Contains("s_strongInFlight = false;", note);
+            Assert.Contains("s_pending.Clear();", note);
+            Assert.Contains("s_strongQueue.Clear();", note);
+            Assert.Contains("s_nextStrongSendAt = 0f;", note);
+            // ② reqId 幂等备忘表入口在 OnRpcMutation 的 Apply 之前
+            string on = SourceLockKit.ExtractMethodBody(rt, "public static void OnRpcMutation(long sender, ZPackage pkg)");
+            int memoGet = on.IndexOf("s_ackMemo.TryGet(", StringComparison.Ordinal);
+            int apply = on.IndexOf("WorldMutationRules.Apply(data, entry.Food, entry.Growth, opCode, param, limits)", StringComparison.Ordinal);
+            Assert.True(memoGet > 0 && apply > memoGet, "s_ackMemo.TryGet( 必须在 WorldMutationRules.Apply( 之前（reqId 幂等入口）");
+            // ③ 只记强 op：记录点恰 2 处（OnRpcMutation 成功路径 + RejectMutation），各自包在 if (!IsWeakOp(opCode)) 里；SendMutationAck 体内不记
+            Assert.Equal(2, CountOf(rt, "s_ackMemo.Record("));
+            string sendAck = SourceLockKit.ExtractMethodBody(rt, "private static void SendMutationAck(long target, long reqId, bool ok, WorldMutationErrorCode code,");
+            Assert.DoesNotContain("s_ackMemo.Record(", sendAck);
+            string reject = SourceLockKit.ExtractMethodBody(rt, "private static void RejectMutation(long sender, long reqId, WorldIdentityRules.WorldIdentityToken id,");
+            Assert.Contains("if (!WorldMutationRateLimit.IsWeakOp(opCode))", reject);
+            Assert.Contains("s_ackMemo.Record(sender,", reject);
+            Assert.Contains("if (!WorldMutationRateLimit.IsWeakOp(opCode))", on);
+            Assert.Contains("s_ackMemo.Record(sender,", on);
+            // ④ 退世界清 memo
+            string reset = SourceLockKit.ExtractMethodBody(rt, "public static void ResetOnExitWorld()");
+            Assert.Contains("s_ackMemo.Clear();", reset);
+            // ⑤ SweepExpired 走重发判据
+            string sweep = SourceLockKit.ExtractMethodBody(rt, "private static void SweepExpired(float now)");
+            Assert.Contains("ShouldResendAfterTimeout(", sweep);
+            Assert.Contains("TryResendTimedOut(", sweep);
+            Assert.Contains("NoteChannelTimeout(true, WorldMutationErrorCode.None, \"\");", sweep);
+            // ⑥ ProfileSync 被拒周期重试 + 清自检态（审察注意点①）
+            string rejected = SourceLockKit.ExtractMethodBody(rt, "private static void HandleProfileSyncRejected(WorldMutationErrorCode code)");
+            Assert.Contains("ProfileSyncRejectedRetrySeconds", rejected);
+            Assert.Contains("s_readOnlySelfCheckActive = false;", rejected);
+            Assert.Contains("MarkProfileSyncReadOnly();", rejected);
+            Assert.DoesNotContain("s_profileSyncFatal", rt);
+            Assert.DoesNotContain("MarkFailClosedReadOnly", rejected);
+            // ⑦ ApplyProfileSyncOk：ClearProfileSyncReadOnly 先于 ApplyAuthoritativeToLocal
+            string sync = SourceLockKit.ExtractMethodBody(rt, "private static void ApplyProfileSyncOk(Dictionary<string, string> data, Dictionary<string, string> food, Dictionary<string, string> growth)");
+            int clearRo = sync.IndexOf("WorldProfileRuntime.ClearProfileSyncReadOnly();", StringComparison.Ordinal);
+            int applyAuth = sync.IndexOf("ApplyAuthoritativeToLocal(s_lastAuthoritative", StringComparison.Ordinal);
+            Assert.True(clearRo > 0 && applyAuth > clearRo, "ClearProfileSyncReadOnly 必须在 ApplyAuthoritativeToLocal 之前");
+            // R10：空 Player 不再静默早退，且 TickClient 已同步后幂等补做
+            string purge = SourceLockKit.ExtractMethodBody(rt, "private static void PurgeClientCharacterSide()");
+            Assert.Contains("s_purgeRetryPending = true;", purge);
+            Assert.Contains("LogWarning(", purge);
+            string tick = SourceLockKit.ExtractMethodBody(rt, "public static void TickClient(SoulState localSoul, float now)");
+            Assert.Contains("if (s_purgeRetryPending) PurgeClientCharacterSide();", tick);
+            Assert.Contains("s_readOnlySelfCheckActive && now >= s_readOnlySelfCheckUntil", tick);
         }
 
         // ---------------- B5 返工 B：服务器含加成 cap＋XP 曲线注入源码锁 ----------------
@@ -271,6 +341,129 @@ namespace DouluoDalu.Tests
             string rollback = SourceLockKit.ExtractMethodBody(rt, "private static void RollbackToAuthoritative()");
             Assert.Contains("ApplyAuthoritativeToLocal(s_lastAuthoritative, WorldMutationClientRules.ShouldPreserveRuntimeState(false));", rollback);
             Assert.Equal(3, CountOf(rt, "ApplyAuthoritativeToLocal(s_lastAuthoritative"));
+        }
+
+        // ---------------- mp-fix-world-mutation-sync（issue 03/04）：实发额 + 合并节流 + 退避重试源码锁 ----------------
+
+        [Fact]
+        public void SyncThrottle_ClientCommit_UsesPendingExpGrant_And_NotSyncedDiscards()
+        {
+            string rt = Stripped("src", RuntimeFile);
+            string commit = SourceLockKit.ExtractMethodBody(rt, "public static void OnClientCommit(SoulState s)");
+            Assert.Contains("WorldMutationDiffRules.DeriveIntents(before, after, s.ConsumePendingExpGrant())", commit);
+            string notSynced = SourceLockKit.ExtractBracedBlockAfter(commit, "if (!s_synced)", "未同步早退块");
+            Assert.Contains("s.ConsumePendingExpGrant();", notSynced);
+            string plugin = Stripped("src", "DouluoDalu.cs");
+            string addExp = SourceLockKit.ExtractMethodBody(plugin, "public void AddExp(float amount)");
+            int addAt = addExp.IndexOf("_pendingExpGrant += amount;", StringComparison.Ordinal);
+            int saveAt = addExp.IndexOf("Save();", StringComparison.Ordinal);
+            int clearAt = addExp.IndexOf("_pendingExpGrant = 0f;", StringComparison.Ordinal);
+            Assert.True(addAt > 0 && saveAt > addAt && clearAt > saveAt, "AddExp：先记实发额 → Save（OnClientCommit 消费）→ 尾部兜底清零");
+            string applyLoad = SourceLockKit.ExtractMethodBody(plugin, "internal static void ApplyLoadResult(SoulState s, SchemaLoadResult loadResult, bool persistCd)");
+            Assert.Contains("s._pendingExpGrant = 0f;", applyLoad);
+        }
+
+        [Fact]
+        public void SyncThrottle_StrongQueue_GreenLight_TickPump_Reset_RetryBranch()
+        {
+            string rt = Stripped("src", RuntimeFile);
+            Assert.Contains("private static readonly WorldMutationStrongQueue s_strongQueue", rt);
+            string start = SourceLockKit.ExtractMethodBody(rt, "private static void StartNextStrong()");
+            int gateAt = start.IndexOf("Time.time < s_nextStrongSendAt", StringComparison.Ordinal);
+            int dequeueAt = start.IndexOf("s_strongQueue.Dequeue()", StringComparison.Ordinal);
+            Assert.True(gateAt > 0 && dequeueAt > gateAt, "节流闸必须在取队首之前（任意调用点都受限）");
+            Assert.Contains("s_nextStrongSendAt = Time.time + WorldMutationClientRules.StrongMinSendIntervalSeconds;", start);
+            Assert.Contains("sentEntry.Retries = intent.Retries;", start);
+            string tick = SourceLockKit.ExtractMethodBody(rt, "public static void TickClient(SoulState localSoul, float now)");
+            int syncGate = tick.IndexOf("if (!s_synced)", StringComparison.Ordinal);
+            int pump = tick.IndexOf("StartNextStrong();", StringComparison.Ordinal);
+            int poll = tick.IndexOf("PollClientFoodDiff();", StringComparison.Ordinal);
+            Assert.True(syncGate > 0 && pump > syncGate, "TickClient 在未同步早退块之后补 StartNextStrong 泵");
+            Assert.True(poll > pump, "TickClient：StartNextStrong 泵在 PollClientFoodDiff 之前");
+            string reset = SourceLockKit.ExtractMethodBody(rt, "public static void ResetOnExitWorld()");
+            Assert.Contains("s_nextStrongSendAt = 0f;", reset);
+            string ack = SourceLockKit.ExtractMethodBody(rt, "public static void OnRpcMutationAck(long sender, ZPackage pkg)");
+            int deferAt = ack.IndexOf("ShouldDeferRateLimit(", StringComparison.Ordinal);
+            int failAt = ack.IndexOf("HandleStrongFailure(false, code, detail);", StringComparison.Ordinal);
+            Assert.True(deferAt > 0 && failAt > deferAt, "RateLimited 退避分支必须早于 HandleStrongFailure");
+            Assert.Contains("s_strongQueue.PushFront(new WorldMutationIntent", ack);
+            Assert.Contains("s_nextStrongSendAt = Time.time + WorldMutationClientRules.RateLimitedRetryDelaySeconds;", ack);
+        }
+
+        // ---------------- mp-fix-client-soul-respawn（bug 01）：回灌读源 + 基线对齐 + 护栏落点源码锁 ----------------
+
+        [Fact]
+        public void BlankSoulGuard_EnsureClientBranch_SessionSnapshotSource_And_ObservedBaselineAligned()
+        {
+            string plugin = Stripped("src", "DouluoDalu.cs");
+            string ensure = SourceLockKit.ExtractMethodBody(plugin, "public static SoulState Ensure(Player p)");
+            Assert.Contains("WorldMutationRuntime.IsSynced", ensure);
+            Assert.Contains("WorldMutationRuntime.HasAuthoritative", ensure);
+            Assert.Contains("WorldMutationRuntime.AuthoritativeSoulSnapshot()", ensure);
+            Assert.Contains("hydratedFromSnapshot = true;", ensure);
+            int snap = ensure.IndexOf("WorldMutationRuntime.AuthoritativeSoulSnapshot()", StringComparison.Ordinal);
+            int load = ensure.IndexOf("LoadAndMigrate(\n                        clientSoulSource,", StringComparison.Ordinal);
+            Assert.True(snap > 0 && load > snap, "回灌读源（会话权威快照副本）必须传给 SchemaMigrator.LoadAndMigrate（不得直传 s_lastAuthoritative / p.m_customData）");
+            Assert.DoesNotContain("LoadAndMigrate(\n                        p.m_customData", ensure);
+            // A-3（M-A1 必须）：回灌后紧接 ApplyLoadResult 就对观测基线，且早于任何可能 Save() 的语句
+            int applyLoad = ensure.IndexOf("ApplyLoadResult(s, loadResult, persistCd);", StringComparison.Ordinal);
+            int mark = ensure.IndexOf("if (hydratedFromSnapshot) WorldMutationRuntime.MarkObservedFromClientSoul(s);", StringComparison.Ordinal);
+            int normalize = ensure.IndexOf("SkillSystem.NormalizeLearned(s)", StringComparison.Ordinal);
+            Assert.True(applyLoad > 0 && mark > applyLoad && normalize > mark,
+                "A-3：基线对齐必须在 ApplyLoadResult 之后、NormalizeLearned/PruneOrphansAndSave（可能 Save）之前");
+        }
+
+        [Fact]
+        public void BlankSoulGuard_RuntimeSnapshotAndObserveHelpers_And_CommitWeakReportGuardOrder()
+        {
+            string rt = Stripped("src", RuntimeFile);
+            string snap = SourceLockKit.ExtractMethodBody(rt, "public static Dictionary<string, string> AuthoritativeSoulSnapshot()");
+            Assert.Contains("new Dictionary<string, string>(s_lastAuthoritative, StringComparer.Ordinal)", snap);
+            string mark = SourceLockKit.ExtractMethodBody(rt, "public static void MarkObservedFromClientSoul(SoulState s)");
+            Assert.Contains("if (s == null || !s_synced) return;", mark);
+            Assert.Contains("UpdateObserved(s.ToSaveData(persistCd), persistCd);", mark);
+
+            string commit = SourceLockKit.ExtractMethodBody(rt, "public static void OnClientCommit(SoulState s)");
+            int guard = commit.IndexOf("if (WorldMutationDiffRules.IsBlankSoulReset(before, after))", StringComparison.Ordinal);
+            int derive = commit.IndexOf("WorldMutationDiffRules.DeriveIntents(before, after, s.ConsumePendingExpGrant())", StringComparison.Ordinal);
+            Assert.True(guard > 0 && derive > guard, "护栏早退必须插在 DeriveIntents(...) 之前");
+            string block = SourceLockKit.ExtractBracedBlockAfter(commit, "if (WorldMutationDiffRules.IsBlankSoulReset(before, after))", "空白魂护栏早退块");
+            Assert.Contains("s.ConsumePendingExpGrant();", block);
+            Assert.DoesNotContain("UpdateObserved(", block);
+            Assert.Contains("s_synced = false;", block);
+            Assert.Equal(1, CountOf(rt, "UpdateObserved(after, persistCd);"));
+            Assert.Equal(3, CountOf(commit, "ConsumePendingExpGrant()"));
+
+            string weak = SourceLockKit.ExtractMethodBody(rt, "private static void WeakReport(SoulState localSoul, long serverPeerId, float now)");
+            int throttle = weak.IndexOf("s_nextWeakReportAt = now + WorldProfileStoreRules.FlushIntervalSeconds;", StringComparison.Ordinal);
+            int guardAt = weak.IndexOf("WorldMutationDiffRules.ShouldSuppressWeakReport(localSoul.SoulId, authSoulId)", StringComparison.Ordinal);
+            int spiritSend = weak.IndexOf("SendMutation(serverPeerId, WorldMutationOps.OpSetSpirit, p, true);", StringComparison.Ordinal);
+            Assert.True(throttle > 0 && guardAt > throttle && spiritSend > guardAt, "弱上报护栏位于节流计时之后、OpSetSpirit 发送之前");
+        }
+
+        [Fact]
+        public void BlankSoulGuard_ThreeArgOverloadBodyContainsIsBlankSoulReset()
+        {
+            string proto = Stripped("src", "Core", RulesFile);
+            string body = SourceLockKit.ExtractMethodBody(proto, "public static List<WorldMutationIntent> DeriveIntents(SoulSaveData before, SoulSaveData after, float xpGranted)");
+            Assert.Contains("if (IsBlankSoulReset(before, after)) return list;", body);
+            // 2 参重载委托 3 参（自动受同护栏）
+            string two = SourceLockKit.ExtractMethodBody(proto, "public static List<WorldMutationIntent> DeriveIntents(SoulSaveData before, SoulSaveData after)");
+            Assert.Contains("return DeriveIntents(before, after, 0f);", two);
+        }
+
+        [Fact]
+        public void SchemaMigrator_BranchA_PurgedEarlyReturn_NoDictionaryWrite()
+        {
+            string migrator = Stripped("src", "Core", "SchemaMigrator.cs");
+            string body = SourceLockKit.ExtractMethodBody(migrator, "public static SchemaLoadResult LoadAndMigrate(\n            IDictionary<string, string> customData,\n            int currentSchemaVersion,");
+            int purged = body.IndexOf("LegacyCharacterPurgeRules.IsPurged(customData)", StringComparison.Ordinal);
+            int oldKeys = body.IndexOf("SoulSaveCodec.HasAnyDouluoKey(customData)", StringComparison.Ordinal);
+            Assert.True(purged > 0 && oldKeys > purged, "M-A2：已 purge 早期分支必须位于分支 A 的 HasAnyDouluoKey 判定之前");
+            string block = SourceLockKit.ExtractBracedBlockAfter(body, "if (LegacyCharacterPurgeRules.IsPurged(customData))", "已 purge 早期分支");
+            Assert.DoesNotContain("SoulSaveCodec.Encode(", block);
+            Assert.DoesNotContain("RemoveAllDouluoKeys", block);
+            Assert.Contains("WasLegacyReset = false", block);
         }
 
         // ---------------- 工具 ----------------

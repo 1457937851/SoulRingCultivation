@@ -412,7 +412,7 @@ namespace DouluoDalu.Tests
             AssertMd5("dev/migration/skill_baseline_v3.json", "eeb052549aef1ebba53a124d75db654e");
             AssertMd5("dev/migration/golden/skill_baseline_v3_frozen.json", "da5f5dc88985ea7c4e9075583bc07152");
             // catch 基线（本单零新增 silent/empty catch）
-            AssertMd5("dev/baselines/catch_baseline.json", "5628e0d4af45fad5036d44a2167a3825");
+            AssertMd5("dev/baselines/catch_baseline.json", "2aff26ce54da780a3727d064d3cfdaa4");
         }
 
         [Fact]

@@ -20,7 +20,7 @@ namespace DouluoDalu.Tests
                 Duration = 10f
             }, 10f);
 
-            // 全抗状态 20% + 被动全抗 10% = 30% (受 60% 上限)
+            // 全抗状态 20% + 被动全抗 10% = 30%（2026-12-30 新拍板：全抗并入八系同层相加，不再单独乘一层）
             ledger.Apply(new StatusRequest
             {
                 SourceKey = "skill:resall",
@@ -43,22 +43,23 @@ namespace DouluoDalu.Tests
 
             var packet = new IncomingDamagePacket
             {
-                Blunt = 200f,   // 40% 钝抗 -> 120
-                Fire = 100f     // 80% 原始火抗被 ResCap=60% 封顶 -> 40
+                Blunt = 200f,   // 钝抗 40 + 全抗 30 = 70 → 封顶 60 → 200*(1-0.6)=80
+                Fire = 100f     // 火抗 80 + 全抗 30 = 110 → 封顶 60 → 100*(1-0.6)=40
             };
 
             var profile = new PlayerDefenseProfile
             {
                 ResBluntPct = 40f,
-                ResFirePct = 80f,     // 超出 ResCapPct 60，应被封顶至 60%
+                ResFirePct = 80f,     // 与全抗同层相加后超 ResCapPct 60 ⇒ 统一封顶到 60%
                 PassiveOrBoneResAllPct = 10f,
                 ResistCapPct = 60f
             };
 
-            // Step 1: 8系抗性 -> Blunt=200*(1-0.4)=120, Fire=100*(1-0.6)=40 -> sum=160
-            // Step 2: 全抗 30% -> 160*(1-0.3) = 112
-            // Step 3: 铁壁(正在格挡) 1000/(1000+1000)=50% -> 112*0.5 = 56
-            // Step 4: ShieldHP 吸收 60 HP 中的 56 点 -> 剩余红血伤害 0，护盾剩余 4
+            // 2026-12-30 尘拍板：全抗并入八系同层相加（删旧步骤 3 的 ScaleAll 独立乘区）
+            // 1. 8 系抗性（含全抗，统一封顶 60%）：Blunt=200*(1-0.6)=80，Fire=100*(1-0.6)=40 ⇒ 总 120
+            // 2. 铁壁(正在格挡) 1000/(1000+1000)=50% ⇒ 120*0.5 = 60
+            // 3. ShieldHP 吸收 60 HP 中的 60 点 ⇒ 剩余红血 0，护盾剩 0
+            // 对照旧口径（全抗独立乘一层）：120*0.7=84 ⇒ *0.5=42（本断言必红）
             var res = CombatPipeline.ResolveIncomingPlayerHit(
                 packet,
                 ledger,
@@ -70,10 +71,10 @@ namespace DouluoDalu.Tests
 
             Assert.False(parried);
             Assert.Equal(0f, counterDmg, 3);
-            Assert.Equal(56f, res.PostMitigationDamage, 3);
-            Assert.Equal(56f, res.ShieldAbsorbed, 3);
+            Assert.Equal(60f, res.PostMitigationDamage, 3);
+            Assert.Equal(60f, res.ShieldAbsorbed, 3);
             Assert.Equal(0f, res.FinalHealthDamage, 3);
-            Assert.Equal(4f, res.RemainingShield, 3);
+            Assert.Equal(0f, res.RemainingShield, 3);
         }
 
         [Fact]

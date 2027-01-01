@@ -322,6 +322,24 @@ namespace DouluoDalu
         }
 
         /// <summary>
+        /// 原始合计（**不套 <see cref="ApplyStatCaps"/> 上限**）：与 <see cref="GetStat"/> 同一 <see cref="Tick"/>、
+        /// 同一 <c>EffectiveValue</c> 叠层口径，唯一差别是不做封顶 / 底钳。
+        /// <para>仅兼属性页显示「未封顶合计」用（2026-12-30 尘拍板：八系抗性卡显示单系 + 全抗同层相加的原始值，
+        /// 再由页面与上限对照）；**禁用作战斗 / 结算消费点**（数值口径一律走 <see cref="GetStat"/>）。</para>
+        /// </summary>
+        public float GetStatUncapped(StatusStat stat, float now)
+        {
+            Tick(now);
+            float sum = 0f;
+            for (int i = 0; i < _entries.Count; i++)
+            {
+                var e = _entries[i];
+                if (e.Stat == stat) sum += e.EffectiveValue;
+            }
+            return sum;
+        }
+
+        /// <summary>
         /// F2（附体增伤条件化，2026-12-06 尘拍板）：**排除某来源前缀后**取 stat —— 与 <see cref="GetStat"/>
         /// **同一求和 + 同一上限口径**（同一 <see cref="Tick"/> 到期自洽、同一 <c>EffectiveValue</c> 含层数、
         /// 同一 <see cref="ApplyStatCaps"/> 上限函数），唯一差别是跳过 <c>SourceKey</c> 以

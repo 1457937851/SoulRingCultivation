@@ -53,6 +53,9 @@ namespace DouluoDalu
         /// <summary>客户端同步 Completed 后周期重拉间隔（秒）：14 单定义写入后客户端自动重拉清单（纯客户端行为，零新协议）。</summary>
         public const float ResyncIntervalSeconds = 60f;
 
+        /// <summary>mp-client-restrict-relax（R6 · Q6）：Failed 态重拉间隔（秒）= 15（稳态仍用 ResyncIntervalSeconds 60s）。</summary>
+        public const float FailedResyncIntervalSeconds = 15f;
+
         private static readonly Encoding s_utf8NoBom = new UTF8Encoding(false);
 
         private sealed class ServerState
@@ -462,7 +465,7 @@ namespace DouluoDalu
                 if ((s_session.Stage == SkillRegistrySyncStage.Completed
                         && s_completedAt > 0f && now - s_completedAt >= ResyncIntervalSeconds)
                     || (s_session.Stage == SkillRegistrySyncStage.Failed
-                        && s_failedAt >= 0f && now - s_failedAt >= ResyncIntervalSeconds))
+                        && s_failedAt >= 0f && now - s_failedAt >= FailedResyncIntervalSeconds))
                 {
                     StartResyncRound();
                     return;

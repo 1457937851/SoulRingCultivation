@@ -49,11 +49,14 @@ namespace DouluoDalu.Tests
         }
 
         // 复刻原版 HitData.ApplyResistance 的逐分量抗性乘区（不含护甲：原版 ApplyArmor 只缩放 8 口径 + nonPlayer，
-        // 不吃 chop/pickaxe，见反编译 HitData.cs:424-438）。
-        private static float Effective(SoulWeaponRules.DamageVector v, int blunt, int slash, int pierce, int chop, int pickaxe)
+        // 不吃 chop/pickaxe，见反编译 HitData.cs:424-438）。元素抗性参数缺省 Normal（单分量旧向量元素均为 0，无影响）。
+        private static float Effective(SoulWeaponRules.DamageVector v, int blunt, int slash, int pierce, int chop, int pickaxe,
+            int fire = Normal, int frost = Normal, int lightning = Normal, int poison = Normal, int spirit = Normal)
         {
             return v.BluntValue * ModMult(blunt) + v.SlashValue * ModMult(slash) + v.PierceValue * ModMult(pierce)
-                 + v.ChopValue * ModMult(chop) + v.PickaxeValue * ModMult(pickaxe);
+                 + v.ChopValue * ModMult(chop) + v.PickaxeValue * ModMult(pickaxe)
+                 + v.FireValue * ModMult(fire) + v.FrostValue * ModMult(frost) + v.LightningValue * ModMult(lightning)
+                 + v.PoisonValue * ModMult(poison) + v.SpiritValue * ModMult(spirit);
         }
 
         private static float FieldOf(SoulWeaponRules.DamageVector v, string type)
@@ -172,7 +175,8 @@ namespace DouluoDalu.Tests
             Assert.Equal(SoulWeaponRules.None, SoulWeaponRules.MainDamageType(new SoulWeaponRules.DamageVector(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 500f, 500f)));
             // 平手顺序与既有口径一致
             Assert.Equal(SoulWeaponRules.Slash, SoulWeaponRules.MainDamageType(new SoulWeaponRules.DamageVector(0f, 10f, 10f, 0f, 0f, 0f, 0f, 0f, 500f, 500f)));
-            Assert.Equal(SoulWeaponRules.Blunt, SoulWeaponRules.MainDamageType(new SoulWeaponRules.DamageVector(3f, 3f, 3f, 3f, 3f, 3f, 3f, 3f, 999f, 999f)));
+            // 8 口径全等（+工具）⇒ Q25 元素优先于物理 ⇒ Fire（改前为 Blunt）
+            Assert.Equal(SoulWeaponRules.Fire, SoulWeaponRules.MainDamageType(new SoulWeaponRules.DamageVector(3f, 3f, 3f, 3f, 3f, 3f, 3f, 3f, 999f, 999f)));
 
             // 逐组回归保护：给既有测试覆盖的 8 口径向量加上任意工具分量，MainDamageType 必须逐组相同
             var groups = new[]
@@ -222,36 +226,48 @@ namespace DouluoDalu.Tests
         }
 
         // ⑦ 参数化：D14 原版实测的全部 20 个带工具分量的映射 prefab（W02 斧 9 档 / W15 镐 5 档 / W20 战斧 6 档）
+        // §6：改为传原版 8+2 分量源向量（新重载）；JotunBane 带 poison 40 / Crystal 带 spirit 30 ⇒ 8 口径按比例拆、工具分量仍等值 D
         [Theory]
-        [InlineData("AxeStone", "W02", 0, SoulWeaponRules.Slash, 15f, 20f, 0f)]
-        [InlineData("AxeWood", "W02", 1, SoulWeaponRules.Slash, 1f, 1f, 0f)]
-        [InlineData("AxeFlint", "W02", 2, SoulWeaponRules.Slash, 20f, 30f, 0f)]
-        [InlineData("AxeBronze", "W02", 3, SoulWeaponRules.Slash, 40f, 40f, 0f)]
-        [InlineData("AxeIron", "W02", 4, SoulWeaponRules.Slash, 60f, 50f, 0f)]
-        [InlineData("AxeBlackMetal", "W02", 5, SoulWeaponRules.Slash, 100f, 60f, 0f)]
-        [InlineData("AxeJotunBane", "W02", 6, SoulWeaponRules.Slash, 80f, 70f, 0f)]
-        [InlineData("AxeBerzerkr", "W02", 7, SoulWeaponRules.Slash, 140f, 80f, 0f)]
-        [InlineData("AxeGold", "W02", 8, SoulWeaponRules.Slash, 176f, 90f, 0f)]
-        [InlineData("PickaxeStone", "W15", 0, SoulWeaponRules.Pierce, 15f, 0f, 15f)]
-        [InlineData("PickaxeAntler", "W15", 1, SoulWeaponRules.Pierce, 18f, 0f, 18f)]
-        [InlineData("PickaxeBronze", "W15", 2, SoulWeaponRules.Pierce, 25f, 0f, 25f)]
-        [InlineData("PickaxeIron", "W15", 3, SoulWeaponRules.Pierce, 33f, 0f, 33f)]
-        [InlineData("PickaxeBlackMetal", "W15", 4, SoulWeaponRules.Pierce, 49f, 0f, 49f)]
-        [InlineData("BattleaxeWood", "W20", 0, SoulWeaponRules.Slash, 1f, 1f, 0f)]
-        [InlineData("Battleaxe", "W20", 1, SoulWeaponRules.Slash, 70f, 40f, 0f)]
-        [InlineData("BattleaxeCrystal", "W20", 2, SoulWeaponRules.Slash, 90f, 50f, 0f)]
-        [InlineData("BattleaxeBlackmetal", "W20", 3, SoulWeaponRules.Slash, 110f, 60f, 0f)]
-        [InlineData("BattleaxeSkullSplittur", "W20", 4, SoulWeaponRules.Slash, 130f, 70f, 0f)]
-        [InlineData("BattleaxeGold", "W20", 5, SoulWeaponRules.Slash, 188f, 90f, 0f)]
+        [InlineData("AxeStone", "W02", 0, SoulWeaponRules.Slash, 15f, 20f, 0f, "", 0f)]
+        [InlineData("AxeWood", "W02", 1, SoulWeaponRules.Slash, 1f, 1f, 0f, "", 0f)]
+        [InlineData("AxeFlint", "W02", 2, SoulWeaponRules.Slash, 20f, 30f, 0f, "", 0f)]
+        [InlineData("AxeBronze", "W02", 3, SoulWeaponRules.Slash, 40f, 40f, 0f, "", 0f)]
+        [InlineData("AxeIron", "W02", 4, SoulWeaponRules.Slash, 60f, 50f, 0f, "", 0f)]
+        [InlineData("AxeBlackMetal", "W02", 5, SoulWeaponRules.Slash, 100f, 60f, 0f, "", 0f)]
+        [InlineData("AxeJotunBane", "W02", 6, SoulWeaponRules.Slash, 80f, 70f, 0f, SoulWeaponRules.Poison, 40f)]
+        [InlineData("AxeBerzerkr", "W02", 7, SoulWeaponRules.Slash, 140f, 80f, 0f, "", 0f)]
+        [InlineData("AxeGold", "W02", 8, SoulWeaponRules.Slash, 176f, 90f, 0f, "", 0f)]
+        [InlineData("PickaxeStone", "W15", 0, SoulWeaponRules.Pierce, 15f, 0f, 15f, "", 0f)]
+        [InlineData("PickaxeAntler", "W15", 1, SoulWeaponRules.Pierce, 18f, 0f, 18f, "", 0f)]
+        [InlineData("PickaxeBronze", "W15", 2, SoulWeaponRules.Pierce, 25f, 0f, 25f, "", 0f)]
+        [InlineData("PickaxeIron", "W15", 3, SoulWeaponRules.Pierce, 33f, 0f, 33f, "", 0f)]
+        [InlineData("PickaxeBlackMetal", "W15", 4, SoulWeaponRules.Pierce, 49f, 0f, 49f, "", 0f)]
+        [InlineData("BattleaxeWood", "W20", 0, SoulWeaponRules.Slash, 1f, 1f, 0f, "", 0f)]
+        [InlineData("Battleaxe", "W20", 1, SoulWeaponRules.Slash, 70f, 40f, 0f, "", 0f)]
+        [InlineData("BattleaxeCrystal", "W20", 2, SoulWeaponRules.Slash, 90f, 50f, 0f, SoulWeaponRules.Spirit, 30f)]
+        [InlineData("BattleaxeBlackmetal", "W20", 3, SoulWeaponRules.Slash, 110f, 60f, 0f, "", 0f)]
+        [InlineData("BattleaxeSkullSplittur", "W20", 4, SoulWeaponRules.Slash, 130f, 70f, 0f, "", 0f)]
+        [InlineData("BattleaxeGold", "W20", 5, SoulWeaponRules.Slash, 188f, 90f, 0f, "", 0f)]
         public void VanillaToolPrefab_MainTypeAndToolChannel_MatchPrefabData(
-            string prefab, string soulId, int tier, string mainType, float srcMain, float srcChop, float srcPickaxe)
+            string prefab, string soulId, int tier, string mainType, float srcMain, float srcChop, float srcPickaxe,
+            string extraType, float srcExtra)
         {
-            // 原版 prefab 的 8+2 分量（只放主伤 + 工具分量；JotunBane 的 poison / Crystal 的 spirit 不在本锁范围）
-            var vanilla = new SoulWeaponRules.DamageVector(
-                mainType == SoulWeaponRules.Blunt ? srcMain : 0f,
-                mainType == SoulWeaponRules.Slash ? srcMain : 0f,
-                mainType == SoulWeaponRules.Pierce ? srcMain : 0f,
-                0f, 0f, 0f, 0f, 0f, srcChop, srcPickaxe);
+            // 原版 prefab 的 8+2 分量（D14 实测；JotunBane 另有 poison 40、Crystal 另有 spirit 30）
+            float b = 0f, sl = 0f, p = 0f, fi = 0f, fr = 0f, po = 0f, li = 0f, sp = 0f;
+            void Add(string type, float v)
+            {
+                if (type == SoulWeaponRules.Blunt) b = v;
+                else if (type == SoulWeaponRules.Slash) sl = v;
+                else if (type == SoulWeaponRules.Pierce) p = v;
+                else if (type == SoulWeaponRules.Fire) fi = v;
+                else if (type == SoulWeaponRules.Frost) fr = v;
+                else if (type == SoulWeaponRules.Poison) po = v;
+                else if (type == SoulWeaponRules.Lightning) li = v;
+                else if (type == SoulWeaponRules.Spirit) sp = v;
+            }
+            Add(mainType, srcMain);
+            if (!string.IsNullOrEmpty(extraType)) Add(extraType, srcExtra);
+            var vanilla = new SoulWeaponRules.DamageVector(b, sl, p, fi, fr, po, li, sp, srcChop, srcPickaxe);
 
             // 原版主伤类型（只看 8 口径）与 D14 / D2 实测一致；工具分量归属与实测一致
             Assert.Equal(mainType, SoulWeaponRules.MainDamageType(vanilla));
@@ -259,9 +275,18 @@ namespace DouluoDalu.Tests
             Assert.Equal(soulId != "W15", srcChop > 0f);
             Assert.True((srcChop > 0f) ^ (srcPickaxe > 0f), prefab + " 当前原版数据只带一种工具分量");
 
-            // mod 输出：主伤 = 配置伤害 D（不变），额外等值工具分量
-            var vec = SoulWeaponRules.BuildWeaponDamageVector(mainType, soulId, tier, D, srcChop, srcPickaxe);
-            Assert.Equal(D, FieldOf(vec, mainType), 3);
+            // §6：总伤 D 按原版 8 口径比例拆分；工具分量仍「源带 ⇒ 等值 D」
+            var vec = SoulWeaponRules.BuildWeaponDamageVector(vanilla, soulId, tier, D);
+            if (string.IsNullOrEmpty(extraType))
+            {
+                Assert.Equal(D, FieldOf(vec, mainType), 3);   // 单分量源 ⇒ 仍 100% 该主伤
+            }
+            else
+            {
+                float extraExpect = D * srcExtra / (srcMain + srcExtra);
+                Assert.Equal(extraExpect, FieldOf(vec, extraType), 3);
+                Assert.Equal(D - extraExpect, FieldOf(vec, mainType), 3);
+            }
             Assert.Equal(srcChop > 0f ? D : 0f, vec.ChopValue, 3);
             Assert.Equal(srcPickaxe > 0f ? D : 0f, vec.PickaxeValue, 3);
             Assert.Equal(D, vec.Total, 3);
@@ -270,6 +295,7 @@ namespace DouluoDalu.Tests
         }
 
         // ⑦ 附带：有原版伤害但不带工具分量的映射 prefab（全量扫描确认 0 个 chop/pickaxe）
+        // §6：改为按单分量源向量传新重载（火球杖是多分量，另见下一条 Fact）
         [Theory]
         [InlineData("SwordBronze", "W01", 1, SoulWeaponRules.Slash)]
         [InlineData("MaceBronze", "W03", 1, SoulWeaponRules.Blunt)]
@@ -278,13 +304,13 @@ namespace DouluoDalu.Tests
         [InlineData("KnifeFlint", "W06", 0, SoulWeaponRules.Slash)]
         [InlineData("BowHuntsman", "W07", 3, SoulWeaponRules.Pierce)]
         [InlineData("CrossbowArbalest", "W08", 0, SoulWeaponRules.Pierce)]
-        [InlineData("StaffFireball", "W10", 0, SoulWeaponRules.Blunt)]
         [InlineData("ShieldBanded", "W18", 2, SoulWeaponRules.Blunt)]
         [InlineData("THSwordKrom", "W19", 1, SoulWeaponRules.Slash)]
         [InlineData("SledgeDemolisher", "W21", 3, SoulWeaponRules.Blunt)]
         public void VanillaNonToolPrefabs_GetNoToolComponent(string prefab, string soulId, int tier, string mainType)
         {
-            var vec = SoulWeaponRules.BuildWeaponDamageVector(mainType, soulId, tier, D, 0f, 0f);
+            var source = SoulWeaponRules.ToVector(mainType, 1f);
+            var vec = SoulWeaponRules.BuildWeaponDamageVector(source, soulId, tier, D);
             var old = SoulWeaponRules.BuildWeaponDamageVector(mainType, soulId, tier, D);
             Assert.True(vec.ChopValue == 0f && vec.PickaxeValue == 0f, prefab + " 不带工具分量，不得凭空产生");
             Assert.Equal(0f, vec.ChopValue);
@@ -300,6 +326,22 @@ namespace DouluoDalu.Tests
             Assert.Equal(old.PoisonValue, vec.PoisonValue, 3);
             Assert.Equal(old.LightningValue, vec.LightningValue, 3);
             Assert.Equal(old.SpiritValue, vec.SpiritValue, 3);
+        }
+
+        [Fact]
+        public void VanillaFireballStaff_SourceEightComponents_SplitHalfHalf_NoToolComponent()
+        {
+            // D14 实测 StaffFireball = blunt 120 + fire 120（Q25 并列 ⇒ 主伤标 fire；§6 ⇒ 50/50 拆）
+            var source = new SoulWeaponRules.DamageVector(120f, 0f, 0f, 120f, 0f, 0f, 0f, 0f);
+            Assert.Equal(SoulWeaponRules.Fire, SoulWeaponRules.MainDamageType(source));
+            var vec = SoulWeaponRules.BuildWeaponDamageVector(source, "W10", 0, D);
+            Assert.Equal(D / 2f, vec.BluntValue, 3);
+            Assert.Equal(D / 2f, vec.FireValue, 3);
+            Assert.Equal(D, vec.Total, 3);
+            Assert.Equal(0f, vec.ChopValue);
+            Assert.Equal(0f, vec.PickaxeValue);
+            Assert.Equal(0f, vec.ToolTotal, 3);
+            Assert.Equal(SoulWeaponRules.Fire, SoulWeaponRules.MainDamageType(vec));
         }
 
         [Fact]
@@ -322,20 +364,26 @@ namespace DouluoDalu.Tests
             Assert.Equal(0f, tankard.ToolTotal, 3);
         }
 
-        // ★ 数值回归保护（本单最重要的安全网）：对 chop/pickaxe = Ignore 的目标，有效伤害前后逐点相同
+        // ★ 数值回归保护（S9a 的安全网）：单分量工具 prefab 在「加工具分量前后」对 chop/pickaxe = Ignore 的目标有效伤害逐点相同
+        // §6 之后：18 个单分量 prefab 维持此保护；AxeJotunBane（+poison40）/ BattleaxeCrystal（+spirit30）不再是单分量，
+        //   其前后变化由下一条 MultiComponentToolPrefabs_EffectiveDamage_FollowsPrefabRatios 按 §2.7 显式对账。
         [Fact]
         public void IgnoreTarget_EffectiveDamage_IsPointwiseIdentical_BeforeAndAfter()
         {
-            // 全部 20 个带工具分量的映射 prefab（主伤类型 / 武魂 / 档位 / 源 chop / 源 pickaxe）
+            // 全部 20 个带工具分量的映射 prefab（主伤类型 / 武魂 / 档位 / 源主伤 / 源 chop / 源 pickaxe / 附加元素 / 源附加值）
             var tools = new[]
             {
-                ("slash", "W02", 0, 20f, 0f), ("slash", "W02", 1, 1f, 0f), ("slash", "W02", 2, 30f, 0f),
-                ("slash", "W02", 3, 40f, 0f), ("slash", "W02", 4, 50f, 0f), ("slash", "W02", 5, 60f, 0f),
-                ("slash", "W02", 6, 70f, 0f), ("slash", "W02", 7, 80f, 0f), ("slash", "W02", 8, 90f, 0f),
-                ("pierce", "W15", 0, 0f, 15f), ("pierce", "W15", 1, 0f, 18f), ("pierce", "W15", 2, 0f, 25f),
-                ("pierce", "W15", 3, 0f, 33f), ("pierce", "W15", 4, 0f, 49f),
-                ("slash", "W20", 0, 1f, 0f), ("slash", "W20", 1, 40f, 0f), ("slash", "W20", 2, 50f, 0f),
-                ("slash", "W20", 3, 60f, 0f), ("slash", "W20", 4, 70f, 0f), ("slash", "W20", 5, 90f, 0f),
+                ("slash", "W02", 0, 15f, 20f, 0f, "", 0f), ("slash", "W02", 1, 1f, 1f, 0f, "", 0f),
+                ("slash", "W02", 2, 20f, 30f, 0f, "", 0f), ("slash", "W02", 3, 40f, 40f, 0f, "", 0f),
+                ("slash", "W02", 4, 60f, 50f, 0f, "", 0f), ("slash", "W02", 5, 100f, 60f, 0f, "", 0f),
+                ("slash", "W02", 6, 80f, 70f, 0f, "poison", 40f), ("slash", "W02", 7, 140f, 80f, 0f, "", 0f),
+                ("slash", "W02", 8, 176f, 90f, 0f, "", 0f),
+                ("pierce", "W15", 0, 15f, 0f, 15f, "", 0f), ("pierce", "W15", 1, 18f, 0f, 18f, "", 0f),
+                ("pierce", "W15", 2, 25f, 0f, 25f, "", 0f), ("pierce", "W15", 3, 33f, 0f, 33f, "", 0f),
+                ("pierce", "W15", 4, 49f, 0f, 49f, "", 0f),
+                ("slash", "W20", 0, 1f, 1f, 0f, "", 0f), ("slash", "W20", 1, 70f, 40f, 0f, "", 0f),
+                ("slash", "W20", 2, 90f, 50f, 0f, "spirit", 30f), ("slash", "W20", 3, 110f, 60f, 0f, "", 0f),
+                ("slash", "W20", 4, 130f, 70f, 0f, "", 0f), ("slash", "W20", 5, 188f, 90f, 0f, "", 0f),
             };
 
             // D14 实读原版抗性（钝 / 斩 / 刺；chop 与 pickaxe 全部 = 4 Ignore，含全部 7 个世界 Boss 与 8 号 Boss 三阶段）
@@ -352,10 +400,24 @@ namespace DouluoDalu.Tests
 
             foreach (var t in tools)
             {
-                var oldVec = SoulWeaponRules.BuildWeaponDamageVector(t.Item1, t.Item2, t.Item3, D);
-                var newVec = SoulWeaponRules.BuildWeaponDamageVector(t.Item1, t.Item2, t.Item3, D, t.Item4, t.Item5);
+                string mainType = t.Item1, soulId = t.Item2, extraType = t.Item7;
+                int tier = t.Item3;
+                float srcMain = t.Item4, srcChop = t.Item5, srcPickaxe = t.Item6, srcExtra = t.Item8;
+                var oldVec = SoulWeaponRules.BuildWeaponDamageVector(mainType, soulId, tier, D);
+                var source = new SoulWeaponRules.DamageVector(
+                    mainType == SoulWeaponRules.Blunt ? srcMain : (extraType == SoulWeaponRules.Blunt ? srcExtra : 0f),
+                    mainType == SoulWeaponRules.Slash ? srcMain : (extraType == SoulWeaponRules.Slash ? srcExtra : 0f),
+                    mainType == SoulWeaponRules.Pierce ? srcMain : (extraType == SoulWeaponRules.Pierce ? srcExtra : 0f),
+                    mainType == SoulWeaponRules.Fire ? srcMain : (extraType == SoulWeaponRules.Fire ? srcExtra : 0f),
+                    mainType == SoulWeaponRules.Frost ? srcMain : (extraType == SoulWeaponRules.Frost ? srcExtra : 0f),
+                    mainType == SoulWeaponRules.Poison ? srcMain : (extraType == SoulWeaponRules.Poison ? srcExtra : 0f),
+                    mainType == SoulWeaponRules.Lightning ? srcMain : (extraType == SoulWeaponRules.Lightning ? srcExtra : 0f),
+                    mainType == SoulWeaponRules.Spirit ? srcMain : (extraType == SoulWeaponRules.Spirit ? srcExtra : 0f),
+                    srcChop, srcPickaxe);
+                var newVec = SoulWeaponRules.BuildWeaponDamageVector(source, soulId, tier, D);
                 // 非空转：新向量确实带了工具分量（否则这条保护没有意义）
-                Assert.True(newVec.ToolTotal > 0f, t.Item2 + " 档" + t.Item3 + " 应带工具分量");
+                Assert.True(newVec.ToolTotal > 0f, soulId + " 档" + tier + " 应带工具分量");
+                if (!string.IsNullOrEmpty(extraType)) continue;   // 多分量：见下一条显式对账
                 foreach (var g in targets)
                 {
                     float before = Effective(oldVec, g.Item2, g.Item3, g.Item4, Ignore, Ignore);
@@ -363,6 +425,41 @@ namespace DouluoDalu.Tests
                     Assert.Equal(before, after, 4);
                 }
             }
+        }
+
+        [Fact]
+        public void MultiComponentToolPrefabs_EffectiveDamage_FollowsPrefabRatios()
+        {
+            // §6：AxeJotunBane（slash80 + chop70 + poison40）⇒ 8 口径 slash 2D/3 + poison D/3，砍 D
+            var jotunSource = new SoulWeaponRules.DamageVector(0f, 80f, 0f, 0f, 0f, 40f, 0f, 0f, 70f, 0f);
+            var jotun = SoulWeaponRules.BuildWeaponDamageVector(jotunSource, "W02", 6, D);
+            Assert.Equal(D * 2f / 3f, jotun.SlashValue, 3);
+            Assert.Equal(D / 3f, jotun.PoisonValue, 3);
+            Assert.Equal(D, jotun.ChopValue, 3);
+            Assert.Equal(D, jotun.Total, 3);
+            Assert.Equal(SoulWeaponRules.Slash, SoulWeaponRules.MainDamageType(jotun));
+            // 抗性表（.scratch/mp-bugs-2026-12-17/vanilla-resist-matrix.md 表 1）：
+            //   Greydwarf 斩0/毒1 ⇒ (2D/3)×1 + (D/3)×0.5 = 5D/6 ≈ 0.833D（改前 100% 斩 = 1.0D，Q8 尘拍板接受）
+            Assert.Equal(5f / 6f * D, Effective(jotun, 0, 0, 0, Ignore, Ignore, poison: Resistant), 4);
+            //   Draugr 斩0/毒3(Immune) ⇒ 2D/3
+            Assert.Equal(2f / 3f * D, Effective(jotun, 0, 0, 0, Ignore, Ignore, poison: Immune), 4);
+            //   Goblin 斩0/毒0 ⇒ 1.0D（不变）
+            Assert.Equal(1f * D, Effective(jotun, 0, 0, 0, Ignore, Ignore, poison: Normal), 4);
+
+            // BattleaxeCrystal（slash90 + chop50 + spirit30）⇒ 8 口径 slash 0.75D + spirit 0.25D，砍 D
+            var crystalSource = new SoulWeaponRules.DamageVector(0f, 90f, 0f, 0f, 0f, 0f, 0f, 30f, 50f, 0f);
+            var crystal = SoulWeaponRules.BuildWeaponDamageVector(crystalSource, "W20", 2, D);
+            Assert.Equal(0.75f * D, crystal.SlashValue, 3);
+            Assert.Equal(0.25f * D, crystal.SpiritValue, 3);
+            Assert.Equal(D, crystal.ChopValue, 3);
+            Assert.Equal(D, crystal.Total, 3);
+            Assert.Equal(SoulWeaponRules.Slash, SoulWeaponRules.MainDamageType(crystal));
+            //   Greydwarf 斩0/精3(Immune) ⇒ 0.75D
+            Assert.Equal(0.75f * D, Effective(crystal, 0, 0, 0, Ignore, Ignore, spirit: Immune), 4);
+            //   Skeleton 斩0/精0 ⇒ 1.0D
+            Assert.Equal(1.0f * D, Effective(crystal, 0, 0, 0, Ignore, Ignore, spirit: Normal), 4);
+            //   Lox 钝1/斩1/刺0/精3 ⇒ slash ×0.5 ⇒ 0.375D
+            Assert.Equal(0.375f * D, Effective(crystal, 1, 1, 0, Ignore, Ignore, spirit: Immune), 4);
         }
 
         // 例外/相关 prefab 走方案 B 后的实际数值（用 D14 raw_dump 的原始抗性枚举值逐一实算）

@@ -9,9 +9,8 @@ namespace DouluoDalu
     // 为什么放纯层：
     //   「这串伤害数字该是什么颜色」是判据，可以离线证伪（各元素/并列/全 0/非玩家/口径 B 保留红黄灰）。
     //   主伤判据**不另写一套**：复用全仓单源 SoulWeaponRules.MainDamageType（把物理合计塞进 BluntValue、
-    //   Slash/Pierce 传 0，其余五元素原样传），并列顺序与全仓「主伤类型」完全一致：
-    //   blunt(物理) → slash → pierce → fire → frost → poison → lightning → spirit。
-    //   ⇒ 物理优先于元素；元素之间按 火 → 冰 → 毒 → 雷 → 精神 取先出现。
+    //   Slash/Pierce 传 0，其余五元素原样传），并列顺序与全仓「主伤类型」完全一致（Q25 并列改元素优先）：
+    //   元素之间按 火 → 冰 → 毒 → 雷 → 精神 取先出现；物理内部 blunt → slash → pierce；并列为元素优先于物理。
     //
     // 颜色表（24-bit 0xRRGGBB，与 UnityEngine.Color 解耦；沿用 Core/BeastFormRules 的打包惯例）：
     //   物理 白 #FFFFFF / 火 #FF6138 (1, 0.38, 0.22) / 冰 #8CD9FF (0.55, 0.85, 1.00)
@@ -65,7 +64,7 @@ namespace DouluoDalu
         /// </summary>
         public static DamageNumberTint Resolve(float physical, float fire, float frost, float lightning, float poison, float spirit)
         {
-            // 物理塞进 BluntValue（Slash/Pierce 传 0 不重复计）：并列时物理先于一切元素。
+            // 物理塞进 BluntValue（Slash/Pierce 传 0 不重复计）：并列时元素优先于物理（Q25）。
             var vector = new SoulWeaponRules.DamageVector(physical, 0f, 0f, fire, frost, poison, lightning, spirit);
             string main = SoulWeaponRules.MainDamageType(vector);
             switch (main)

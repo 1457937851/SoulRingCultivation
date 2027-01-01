@@ -16,11 +16,26 @@ namespace DouluoDalu
         public const string Spirit = "spirit";
 
         // 法杖（W10）各档兜底伤害类型：仅当原版 prefab 的 m_damages 全 0 时才用
-        // 0 火球杖=火 / 1 冰锥杖=冰 / 2 雷电杖=雷 / 3 集束杖=火 / 4 霜球杖=冰 / 5 雷血杖=雷 / 6 唤灵杖=雷（主伤，避开活体怪对纯 Spirit 免疫 0 伤）
+        // 0 火球杖=火 / 1 冰锥杖=冰 / 2 雷电杖=雷 / 3 集束杖=火 / 4 霜球杖=None（辅助档不回退）/ 5 雷血杖=雷 / 6 唤灵杖=None（辅助档不回退）
         private static readonly string[] StaffFallback =
         {
-            Fire, Frost, Lightning, Fire, Frost, Lightning, Lightning
+            Fire, Frost, Lightning, Fire, None, Lightning, None
         };
+
+        // W10 现行 7 档里「原版不对敌人造成伤害」的辅助/召唤档：不注入伤害（保持原版 m_damages 全 0）
+        //   4 霜球杖 StaffFrostOrbs：原版 m_damages 全 0，AOE 只命中自己+友方（hitOwner=1/hitFriendly=1/hitEnemy=0），
+        //     只用来挂 Staff_FrostOrbs 复仇护盾；mod 注入冰伤 ⇒ 只砸自己和 5m 内队友、不打怪（Bug 05）
+        //   6 唤灵杖 StaffSpiritCaller：原版全 0，attackProjectile 是 SpawnAbility（无任何伤害组件）纯召唤
+        // 将来扩档注意：StaffShield（佑护之杖）与霜球杖同形（全 0 + 友方 AOE），扩进 W10 时必须同时加进本表
+        private static readonly int[] StaffSupportTiers = { 4, 6 };
+
+        public static bool IsStaffSupportTier(string soulId, int tierIndex)
+        {
+            if (!IsStaffSoul(soulId)) return false;
+            int i = Math.Clamp(tierIndex, 0, StaffFallback.Length - 1);
+            for (int k = 0; k < StaffSupportTiers.Length; k++) if (StaffSupportTiers[k] == i) return true;
+            return false;
+        }
 
         // 原版 m_damages 全 0 的双手/器械兜底（W19 巨剑=斩、W20 战斧=斩、W21 巨锤=钝）
         private static readonly string[] TwoHandedFallback =
@@ -100,19 +115,20 @@ namespace DouluoDalu
         }
 
         // 取权重最大的伤害口径；全部 <= 0 时返回 None（Bug #7：不再默认返回 "slash"）
-        // 同值并列时按 blunt → slash → pierce → fire → frost → poison → lightning → spirit 的固定顺序取先出现的
+        // 同值并列（Q25，2026-12-31）：**元素优先于物理**——先比较元素（fire → frost → poison → lightning → spirit），
+        // 再比较物理（blunt → slash → pierce）；严格 `>` ⇒ 并列时先判到的元素胜出、物理只在严格更大时才替换。
         public static string MainDamageType(DamageVector d)
         {
             float best = 0f;
             string bestType = None;
-            if (d.BluntValue > best) { best = d.BluntValue; bestType = Blunt; }
-            if (d.SlashValue > best) { best = d.SlashValue; bestType = Slash; }
-            if (d.PierceValue > best) { best = d.PierceValue; bestType = Pierce; }
             if (d.FireValue > best) { best = d.FireValue; bestType = Fire; }
             if (d.FrostValue > best) { best = d.FrostValue; bestType = Frost; }
             if (d.PoisonValue > best) { best = d.PoisonValue; bestType = Poison; }
             if (d.LightningValue > best) { best = d.LightningValue; bestType = Lightning; }
             if (d.SpiritValue > best) { best = d.SpiritValue; bestType = Spirit; }
+            if (d.BluntValue > best) { best = d.BluntValue; bestType = Blunt; }
+            if (d.SlashValue > best) { best = d.SlashValue; bestType = Slash; }
+            if (d.PierceValue > best) { best = d.PierceValue; bestType = Pierce; }
             return bestType;
         }
 
@@ -127,6 +143,7 @@ namespace DouluoDalu
             if (string.IsNullOrEmpty(soulId)) return None;
             if (IsStaffSoul(soulId))
             {
+                if (IsStaffSupportTier(soulId, tierIndex)) return None;
                 int i = Math.Clamp(tierIndex, 0, StaffFallback.Length - 1);
                 return StaffFallback[i];
             }
@@ -171,32 +188,64 @@ namespace DouluoDalu
             return !IsFoodUtilitySoul(soulId);
         }
 
-        // 构造器武魂面板伤害向量：
-        // W22 灵肴鼎为非战斗食物系器武魂，始终零平砍伤害；
-        // W10 第 7 档 StaffSpiritCaller 原版 m_damages 全 0，且 Valheim 中活体怪对纯 Spirit 免疫（0 伤），
-        // 因此为其分配「80% 雷电主伤 + 20% 精神添头」（若原版检测到纯 Spirit 也同样升级为主伤+精神），
-        // 既不被误判为 slash 斩击，打灰矮人/靶怪/野猪等活体怪也必有稳定非零伤害，同时保留唤灵杖精神特性。
+        // §6（2026-12-31 尘拍板）：器武魂面板伤害 = 总伤 D 按原版 prefab 的 8 个战斗分量比例拆分。
+        //   · sourcePrefab：原版（干净 prefab）m_damages 的 8 口径 + chop/pickaxe 工具分量；
+        //   · 工具分量不入比例：源带 chop/pickaxe ⇒ 仍按 S9a 方案 B 等值追加 totalAmount；
+        //   · 原版 8 口径全 0 ⇒ 走 FallbackDamageType（W19~W21 兜底；W10 辅助档 / W16 W17 / W22 ⇒ 无伤害）；
+        //   · 余数归属：「主伤」分量 = MainDamageType(sourcePrefab)（单源，与真身 TrueBodyDamageSplitRules 同口径）；
+        //     其余分量 share = totalAmount × v/sum，主伤分量 = totalAmount − Σ其余（浮点守恒，中间量用 double）。
+        public static DamageVector BuildWeaponDamageVector(DamageVector sourcePrefab, string soulId, int tierIndex, float totalAmount)
+        {
+            if (totalAmount <= 0f || IsFoodUtilitySoul(soulId) || IsStaffSupportTier(soulId, tierIndex)) return DamageVector.Empty;
+            float chop = sourcePrefab.ChopValue > 0f ? totalAmount : 0f;
+            float pickaxe = sourcePrefab.PickaxeValue > 0f ? totalAmount : 0f;
+            double b = sourcePrefab.BluntValue > 0f ? sourcePrefab.BluntValue : 0d;
+            double sl = sourcePrefab.SlashValue > 0f ? sourcePrefab.SlashValue : 0d;
+            double p = sourcePrefab.PierceValue > 0f ? sourcePrefab.PierceValue : 0d;
+            double fi = sourcePrefab.FireValue > 0f ? sourcePrefab.FireValue : 0d;
+            double fr = sourcePrefab.FrostValue > 0f ? sourcePrefab.FrostValue : 0d;
+            double po = sourcePrefab.PoisonValue > 0f ? sourcePrefab.PoisonValue : 0d;
+            double li = sourcePrefab.LightningValue > 0f ? sourcePrefab.LightningValue : 0d;
+            double sp = sourcePrefab.SpiritValue > 0f ? sourcePrefab.SpiritValue : 0d;
+            double sum = b + sl + p + fi + fr + po + li + sp;
+            if (sum <= 0d)
+            {
+                string resolved = FallbackDamageType(soulId, tierIndex);
+                return WithToolComponents(ToVector(resolved, totalAmount), chop, pickaxe);
+            }
+            string main = MainDamageType(sourcePrefab);
+            double total = totalAmount;
+            double assigned = 0d;
+            double dB = 0d, dSl = 0d, dP = 0d, dFi = 0d, dFr = 0d, dPo = 0d, dLi = 0d, dSp = 0d;
+            if (main != Blunt) { dB = total * (b / sum); assigned += dB; }
+            if (main != Slash) { dSl = total * (sl / sum); assigned += dSl; }
+            if (main != Pierce) { dP = total * (p / sum); assigned += dP; }
+            if (main != Fire) { dFi = total * (fi / sum); assigned += dFi; }
+            if (main != Frost) { dFr = total * (fr / sum); assigned += dFr; }
+            if (main != Poison) { dPo = total * (po / sum); assigned += dPo; }
+            if (main != Lightning) { dLi = total * (li / sum); assigned += dLi; }
+            if (main != Spirit) { dSp = total * (sp / sum); assigned += dSp; }
+            double mainShare = total - assigned;
+            if (!(mainShare > 0d)) mainShare = 0d;
+            if (main == Blunt) dB = mainShare;
+            else if (main == Slash) dSl = mainShare;
+            else if (main == Pierce) dP = mainShare;
+            else if (main == Fire) dFi = mainShare;
+            else if (main == Frost) dFr = mainShare;
+            else if (main == Poison) dPo = mainShare;
+            else if (main == Lightning) dLi = mainShare;
+            else if (main == Spirit) dSp = mainShare;
+            return new DamageVector((float)dB, (float)dSl, (float)dP, (float)dFi, (float)dFr, (float)dPo, (float)dLi, (float)dSp, chop, pickaxe);
+        }
+
+        // 兼容旧调用（测试/历史调用）：把「单主伤类型」当作只有一个分量的原版源 ⇒ 等价于 100% 该类型（逐位同旧行为）
         public static DamageVector BuildWeaponDamageVector(string detectedDamageType, string soulId, int tierIndex, float totalAmount,
             float sourceChop = 0f, float sourcePickaxe = 0f)
         {
-            if (totalAmount <= 0f || IsFoodUtilitySoul(soulId)) return DamageVector.Empty;
-            // S9a（B08/B09，方案 B）：源 prefab 自身带 chop / pickaxe（> 0）⇒ 额外补一份「等值工具分量」
-            //   · 原 8 口径主伤分量（= 配置伤害 D）一个数都不动；
-            //   · 对 chop/pickaxe 抗性为 Ignore(4) 的普通生物与全部世界 Boss：工具分量被归零 ⇒ 总伤逐点不变；
-            //   · 树只吃 chop、矿只吃 pickaxe ⇒ 砍树/挖矿恢复满额；
-            //   · 源 prefab 不带工具分量（两值 <= 0）⇒ 不凭空造工具分量（返回 0）。
-            float chop = sourceChop > 0f ? totalAmount : 0f;
-            float pickaxe = sourcePickaxe > 0f ? totalAmount : 0f;
-            bool isLastStaffTier = IsStaffSoul(soulId) && tierIndex >= StaffFallback.Length - 1;
-            bool isPureSpirit = string.Equals(detectedDamageType, Spirit, StringComparison.Ordinal);
-            if (IsStaffSoul(soulId) && ((string.IsNullOrEmpty(detectedDamageType) && isLastStaffTier) || isPureSpirit))
-            {
-                float primary = totalAmount * 0.8f;
-                float spirit = totalAmount - primary;
-                return new DamageVector(0f, 0f, 0f, 0f, 0f, 0f, primary, spirit, chop, pickaxe);
-            }
-            string resolved = ResolveDamageType(detectedDamageType, soulId, tierIndex);
-            return WithToolComponents(ToVector(resolved, totalAmount), chop, pickaxe);
+            DamageVector single = ToVector(detectedDamageType, 1f);
+            return BuildWeaponDamageVector(new DamageVector(single.BluntValue, single.SlashValue, single.PierceValue,
+                single.FireValue, single.FrostValue, single.PoisonValue, single.LightningValue, single.SpiritValue,
+                sourceChop > 0f ? 1f : 0f, sourcePickaxe > 0f ? 1f : 0f), soulId, tierIndex, totalAmount);
         }
 
         // 在既有 8 口径向量上附加工具分量（保持原分量逐字不动）；两者都为 0 时原样返回。

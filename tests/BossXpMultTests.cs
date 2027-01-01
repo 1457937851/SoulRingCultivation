@@ -255,10 +255,10 @@ namespace DouluoDalu.Tests
         public void Lock_BossXpMultIsBrandNewKey_NotInMigrationTable()
         {
             // 全新键（老 cfg 里不存在）⇒ BepInEx 首绑写出厂 3，无需迁移规则。
-            // 版本/条数按 2026-12-22 v12（积分再平衡 6 键）后的当前值同步（Boss经验倍率自身仍未进表）。
-            Assert.Equal(12, ConfigDefaultMigrationRules.CurrentDefaultsVersion);
-            Assert.Equal(46, ConfigDefaultMigrationRules.RuleCount);
-            Assert.Equal(36, ConfigDefaultMigrationRules.DistinctKeyCount);
+            // 版本/条数按 2026-12-31 v13（mp-client-restrict-relax 3 个 Int 默认值）后的当前值同步（Boss经验倍率自身仍未进表）。
+            Assert.Equal(13, ConfigDefaultMigrationRules.CurrentDefaultsVersion);
+            Assert.Equal(49, ConfigDefaultMigrationRules.RuleCount);
+            Assert.Equal(39, ConfigDefaultMigrationRules.DistinctKeyCount);
             string fullKey = Section + "." + Key;
             Assert.DoesNotContain(ConfigDefaultMigrationRules.StringRules, r => r.Key == fullKey);
             Assert.DoesNotContain(ConfigDefaultMigrationRules.FloatRules, r => r.Key == fullKey);

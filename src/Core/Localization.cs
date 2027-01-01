@@ -112,8 +112,8 @@ namespace DouluoDalu
             { "hud_exp",          new[] { "经验 {0}/{1} · 上限 Lv.{2}", "EXP {0}/{1} · Cap Lv.{2}" } },
             { "hud_exp_ring",     new[] { "经验 {0}/{1} · 吸收魂环解锁 Lv.{2}", "EXP {0}/{1} · absorb a ring to unlock Lv.{2}" } },
             // T2′ 左区简化身份块：吸收提示（J1；禁含「路」字，C6）
-            { "charsheet_absorb_cap_both",   new[] { "可吸收魂环：当前等级上限 {0} ／ 加成后 {1}", "Ring absorbable: level cap {0} / with bonus {1}" } },
-            { "charsheet_absorb_cap_single", new[] { "可吸收魂环：当前等级上限 {0}（当前无体质加成）", "Ring absorbable: level cap {0} (no physique bonus)" } },
+            { "charsheet_absorb_cap_both",   new[] { "可吸收魂环：上限 {0}（{1}）", "Ring absorbable: cap {0} ({1})" } },
+            { "charsheet_absorb_cap_single", new[] { "可吸收魂环：上限 {0}", "Ring absorbable: cap {0}" } },
             { "charsheet_rings_full",        new[] { "九环已满", "All nine rings absorbed" } },
             // P3 ②（2026-12-18）：吸收提示行未达等级门由留空改显式说明（与地面悬停 GroundLootHoverFormatter.FormatLevelHint 同族句式；禁含「路」字，C6）
             { "charsheet_absorb_level_gate", new[] { "需先升到 Lv.{0} 才能吸收第 {1} 环", "Reach Lv.{0} first to absorb ring {1}" } },
@@ -284,6 +284,7 @@ namespace DouluoDalu
             { "bone_strip_lock",   new[] { "剥离锁 {0}s", "Strip lock {0}s" } },
             { "char_sec_combat",   new[] { "攻防属性", "Combat Stats" } },
             { "char_sec_resist",   new[] { "抗性（当前总值 / 上限）", "Resists (current / cap)" } },
+            { "char_res_cap_note", new[] { "※ 抗性上限 {0}%：超过的部分不生效。", "※ Resist cap {0}%: anything above the cap does not apply." } },
             { "char_sec_swap",     new[] { "魂技换位", "Skill Swap" } },
             { "char_swap_drag_hint", new[] { "拖拽或点击两个魂技格可交换按键位置", "Drag or click two skill slots to swap their keys" } },
             { "char_att_damage",   new[] { "伤害加成 +{0}%", "Damage bonus +{0}%" } },

@@ -267,8 +267,10 @@ namespace DouluoDalu.Tests
             // 新增 13 键（bone_tip_passive / bone_tip_syn_progress / bone_tip_syn_active / bone_tip_syn_over /
             // bone_syn_pair / bone_syn_pair_sep / bone_syn_groups / bone_syn_over / bone_syn_over_badge /
             // bone_syn_group_line / bone_syn_hint / bone_card_src_badge / bone_card_passive）⇒ 560 → **573**。
+            // 2026-12-30 全抗同层相加+属性页上限说明行（尘拍板）：新增 1 键
+            //（char_res_cap_note 抗性上限说明行）⇒ 573 → **574**。
             // ⚠ 按新拍板同步的预期增长，不是为过关放宽（无任何既有键被删改）。
-            Assert.Equal(573, keys.Count);
+            Assert.Equal(574, keys.Count);
             foreach (string k in keys)
             {
                 Assert.DoesNotContain("clear_soul", k);

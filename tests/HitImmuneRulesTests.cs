@@ -86,10 +86,12 @@ namespace DouluoDalu.Tests
         // ============================================================================================
 
         /// <summary>
-        /// ① 无条目 ⇒ 与旧口径**逐位相等**。
-        /// 具体数字取自既有的「8 系按类抗性 → 全抗」两段（ResBlunt 40% / ResFire 80% 被 60% 封顶 / 全抗 20%+10%）：
-        /// Blunt 200→120→×0.7=84；Fire 100→40→×0.7=28；总计 160→112。
-        /// 任何「顺手把免伤层塞进抗性之前/之后」的改动都会动这四个数。
+        /// ① 无条目 ⇒ 与无本层时的管道**逐位相等**（本条只锁「无 HitImmune 条目 ⇒ 零影响」）。
+        /// 数值按 2026-12-30 尘拍板的新口径算（全抗并入八系同层相加，删旧独立乘区）：
+        /// ResBlunt 40% + 全抗(20+10)=30 ⇒ 70 → 封顶 60 ⇒ Blunt 200→80；
+        /// ResFire 80% + 30 ⇒ 110 → 封顶 60 ⇒ Fire 100→40；总计 120。
+        /// （旧口径为两段相乘 84 / 28 / 112，已随新拍板作废。）
+        /// 任何「顺手把免伤层塞进抗性之前/之后」的改动都会动这三个数。
         /// </summary>
         [Fact]
         public void NoEntry_IsBitIdenticalToThePreC8Pipeline()
@@ -117,9 +119,9 @@ namespace DouluoDalu.Tests
 
             Assert.False(parried);
             Assert.Equal(0f, counter);
-            Assert.Equal(84f, d.Blunt, 4);
-            Assert.Equal(28f, d.Fire, 4);
-            Assert.Equal(112f, d.TotalDamage, 4);
+            Assert.Equal(80f, d.Blunt, 4);
+            Assert.Equal(40f, d.Fire, 4);
+            Assert.Equal(120f, d.TotalDamage, 4);
         }
 
         /// <summary>② 1 层 ⇒ **任意伤害**整份归零且层 −1（与数值无关，这是「免第一次伤害」的全部意义）。</summary>

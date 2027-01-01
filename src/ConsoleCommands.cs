@@ -108,7 +108,7 @@ namespace DouluoDalu
                 RegisterAdminCheat("dd_bossmechanic", "DouluoDalu：Boss 机制垄断只读探针（soulId/垄断维/各槽 MechanicKey/幻影/障碍/齐射落点）+ cast <key> 触发", DdBossMechanic);
                 RegisterReadOnly("dd_weakness", "DouluoDalu：真身结束虚弱只读探针（快照/剖面/生效键/剩余秒/机制flag）", DdWeakness);
                 RegisterAdminCheat("dd_weapon", "DouluoDalu：召唤武魂武器/附体", DdWeapon);
-                RegisterAdminCheat("dd_bone", "DouluoDalu：dd_bone <部位> 生成魂骨", DdBone);
+                RegisterAdminCheat("dd_bone", "DouluoDalu：dd_bone <部位> [年份] [词缀] [来源token] [被动id] 生成魂骨", DdBone);
                 RegisterReadOnly("dd_weaponinfo", "DouluoDalu：当前武魂武器档位信息", DdWeaponInfo);
                 RegisterAdminCheat("dd_setsoul", "DouluoDalu：dd_setsoul <武魂ID> 直接设置武魂（测试）", DdSetSoul);
                 RegisterAdminCheat("dd_clearsoul", "DouluoDalu：dd_clearsoul 清回未觉醒态（测试/管理用：清武魂+环+魂技+魂骨+精调，等价新角色）", DdClearSoul);
@@ -503,7 +503,7 @@ namespace DouluoDalu
                 var item = inv.AddItem(name, amount, 1, 0, 0L, "dd", new Vector2i(-1, -1), true, true, false);
                 t.AddString(item != null ? ("dd: 获得 " + name + " ×" + amount) : ("dd: 无法添加 " + name));
             }
-            catch (Exception e) { t.AddString("dd: 给予失败 " + e.Message); }
+            catch (Exception e) { DouluoPlugin.Log.LogWarning("[dd_give] 给予失败: " + e.Message); t.AddString("dd: 给予失败 " + e.Message); }
         }
 
         private static void DdRing(Terminal.ConsoleEventArgs args)
@@ -522,7 +522,7 @@ namespace DouluoDalu
                 SoulRing.TryRebuildItemVisual(item); // 视觉定制单源（名字/图标），与载入路径同一函数
                 t.AddString("dd: 获得 " + year + " 年魂环");
             }
-            catch (Exception e) { t.AddString("dd: 生成魂环失败 " + e.Message); }
+            catch (Exception e) { DouluoPlugin.Log.LogWarning("[dd_ring] 生成魂环失败: " + e.Message); t.AddString("dd: 生成魂环失败 " + e.Message); }
         }
 
         private static void DdAbsorbRing(Terminal.ConsoleEventArgs args)
@@ -643,7 +643,7 @@ namespace DouluoDalu
                     t.AddString("dd: 状态 " + se.name + " (" + se.m_name + ") ttl=" + se.m_ttl.ToString("0.0"));
                 }
             }
-            catch (Exception e) { t.AddString("dd: 读取状态失败 " + e.Message); }
+            catch (Exception e) { DouluoPlugin.Log.LogWarning("[dd_vanillabuffs] 读取状态失败: " + e.Message); t.AddString("dd: 读取状态失败 " + e.Message); }
         }
 
         private static void DdYearStat(Terminal.ConsoleEventArgs args)        {
@@ -999,7 +999,7 @@ namespace DouluoDalu
                 }
                 t.AddString("dd: 附近魂环物品 " + n + " 个；全部 ItemDrop=" + items.Length);
             }
-            catch (Exception e) { t.AddString("dd: ringitems 失败 " + e.Message); }
+            catch (Exception e) { DouluoPlugin.Log.LogWarning("[dd_ringitems] ringitems 失败: " + e.Message); t.AddString("dd: ringitems 失败 " + e.Message); }
         }
 
         private static void DdDropRing(Terminal.ConsoleEventArgs args)
@@ -2146,7 +2146,7 @@ namespace DouluoDalu
                     if (!SkillSystem.ClawsActive) SkillSystem.ActivateSoulWeapon(soul, p);
                 }
             }
-            catch (Exception e) { t.AddString("dd: weaponon failed " + e.Message); return; }
+            catch (Exception e) { DouluoPlugin.Log.LogWarning("[dd_weaponon] weaponon failed: " + e.Message); t.AddString("dd: weaponon failed " + e.Message); return; }
             t.AddString("dd: soul active=" + SkillSystem.IsSoulActive(soul, p));
         }
 
@@ -2590,7 +2590,7 @@ namespace DouluoDalu
                 InventoryGui.instance.Show(null, 0);
                 t.AddString("dd: 已打开背包界面");
             }
-            catch (Exception e) { t.AddString("dd: invopen 失败 " + e.Message); }
+            catch (Exception e) { DouluoPlugin.Log.LogWarning("[dd_invopen] invopen 失败: " + e.Message); t.AddString("dd: invopen 失败 " + e.Message); }
         }
 
         private static void DdInvClose(Terminal.ConsoleEventArgs args)
@@ -2601,7 +2601,7 @@ namespace DouluoDalu
                 if (InventoryGui.instance != null) InventoryGui.instance.Hide();
                 t.AddString("dd: 已关闭背包界面");
             }
-            catch (Exception e) { t.AddString("dd: invclose 失败 " + e.Message); }
+            catch (Exception e) { DouluoPlugin.Log.LogWarning("[dd_invclose] invclose 失败: " + e.Message); t.AddString("dd: invclose 失败 " + e.Message); }
         }
 
         // dd_dropringitem <年>：强制以物品形式在当前脚边 4.5m 掉落魂环（回归测试用）
@@ -2633,14 +2633,23 @@ namespace DouluoDalu
                 if (item == null) { t.AddString("dd: 背包已满"); return; }
                 string sp = args.Length > 3 ? args.Args[3] : "";
                 if (string.IsNullOrEmpty(sp)) sp = BoneSpecial.Roll("", year);
+                // 2026-12-30（端内验证用）：可选第 5/6 参 source（同源 token，如 $enemy_greyling）/ passive（自带被动 skill_id）；
+                // 「-」占位 = 空串（便于只给 passive 不给 source，如 dd_bone head 20000 fire - W01_P05）。
+                string source = args.Length > 4 ? args.Args[4] : "";
+                if (source == "-") source = "";
+                string passive = args.Length > 5 ? args.Args[5] : "";
+                if (passive == "-") passive = "";
                 if (item.m_customData == null) item.m_customData = new Dictionary<string, string>();
-                SoulSaveCodec.WriteBoneItemData(item.m_customData, slot, year, sp, "");
+                SoulSaveCodec.WriteBoneItemData(item.m_customData, slot, year, sp, source, passive);
                 // 视觉定制（名字 + 部位图标）收进单源，且必须在上一行写 customData 之后：
                 // 单源读 customData 出名字，写反则直接早退，玩家拿到模板名「魂骨」。
                 SoulBone.TryRebuildItemVisual(item);
-                t.AddString("dd: 获得魂骨 " + SoulBone.SlotName(slot) + "（" + year + " 年，" + BoneSpecial.DisplayCsv(sp, year) + "）");
+                string echo = "dd: 获得魂骨 " + SoulBone.SlotName(slot) + "（" + year + " 年，" + BoneSpecial.DisplayCsv(sp, year) + "）";
+                if (source.Length > 0) echo += " 来源=" + source + "（" + BonePassiveRuntime.ResolveSourceDisplayName(source) + "）";
+                if (passive.Length > 0) echo += " 被动=" + passive;
+                t.AddString(echo);
             }
-            catch (Exception e) { t.AddString("dd: 生成魂骨失败 " + e.Message); }
+            catch (Exception e) { DouluoPlugin.Log.LogWarning("[dd_bone] 生成魂骨失败: " + e.Message); t.AddString("dd: 生成魂骨失败 " + e.Message); }
         }
 
         // 工单 09：自绘图标清单解析表（键数以 IconCatalog 为准）+ ObjectDB 本 mod 物品 prefab 图标扫描 + 单键探测（只读）。
@@ -3640,7 +3649,7 @@ namespace DouluoDalu
                     shown++;
                 }
             }
-            catch (Exception e) { t.AddString("dd: 背包读取失败 " + e.Message); }
+            catch (Exception e) { DouluoPlugin.Log.LogWarning("[dd_inv] 背包读取失败: " + e.Message); t.AddString("dd: 背包读取失败 " + e.Message); }
         }
 
         // 弓/弩射速：等级 + 魂环加成后的拉弓时间 / 弩射击间隔 / 魂力持续射速
@@ -3677,7 +3686,7 @@ namespace DouluoDalu
                     + " 持续射速=" + sustain.ToString("0.00") + "发/s"
                     + " 满魂力=" + (cost > 0f ? (s.SpiritMax / cost).ToString("0") + "发" : "∞"));
             }
-            catch (Exception e) { t.AddString("dd: 射速检查失败 " + e.Message); }
+            catch (Exception e) { DouluoPlugin.Log.LogWarning("[dd_shotrate] 射速检查失败: " + e.Message); t.AddString("dd: 射速检查失败 " + e.Message); }
         }
 
         // 弓/弩排查：弹药物品的 prefab/弹药键/投射物组件、ObjectDB 里的箭与弩箭
@@ -3720,7 +3729,7 @@ namespace DouluoDalu
                         + " 解析结果=" + (resolved != null ? resolved.name : "无"));
                 }
             }
-            catch (Exception e) { t.AddString("dd: 弹药检查失败 " + e.Message); }
+            catch (Exception e) { DouluoPlugin.Log.LogWarning("[dd_ammo] 弹药检查失败: " + e.Message); t.AddString("dd: 弹药检查失败 " + e.Message); }
         }
 
         private static void DdSchemaCheck(Terminal.ConsoleEventArgs args)
@@ -4595,7 +4604,7 @@ namespace DouluoDalu
             }
             catch (Exception e)
             {
-                return "probeFailed(" + e.Message + ")";
+                DouluoPlugin.Log.LogWarning("[dd_panelfocus] ProbeButtonReport 失败 (" + name + "): " + e.Message); return "probeFailed(" + e.Message + ")";
             }
         }
 

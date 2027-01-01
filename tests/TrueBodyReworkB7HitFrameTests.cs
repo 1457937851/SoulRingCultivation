@@ -373,7 +373,7 @@ namespace DouluoDalu.Tests
             // 驱动整文件零 catch（B4 同款硬约束）
             Assert.DoesNotContain("catch", anim);
             // catch 基线 md5 不变（Gate b md5 5628e0d4...；禁 -UpdateBaseline）
-            Assert.Equal("5628e0d4af45fad5036d44a2167a3825", Md5Of(RepoRoot(), "dev/baselines/catch_baseline.json"));
+            Assert.Equal("2aff26ce54da780a3727d064d3cfdaa4", Md5Of(RepoRoot(), "dev/baselines/catch_baseline.json"));
 
             // 变异反例：DdTrueAnim 里塞一个 try/catch ⇒ 锁必须判红
             string mutated = ddTrueAnim.Replace("var evLines = driver.DumpCurrentClipEvents();",

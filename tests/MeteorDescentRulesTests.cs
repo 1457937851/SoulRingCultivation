@@ -334,7 +334,7 @@ namespace DouluoDalu.Tests
         public void AuditAuthorized_MarkedPointPath_IsUnbounded_SoLongTeleportsAreNotPulledBack()
         {
             // 带债⑤建、片 9 改口：距离上限取消 ⇒ 审计授权也必须不限距离。
-            // 否则 500 × RejectMultiplier 2 = 1000m 以上的正当传送会被服务端**拉回起点**，
+            // 否则 500 × RejectMultiplier 3 = 1500m 以上的正当传送会被服务端**拉回起点**，
             // 等于在联机里静默把「取消上限」改回 1000m。
             float authorized = SkillDisplacementRules.ResolveAuditAuthorizedMeters(
                 60f, true, SkillDestinationMode.ToMarkedPoint);

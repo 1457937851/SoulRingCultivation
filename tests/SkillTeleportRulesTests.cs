@@ -259,6 +259,8 @@ namespace DouluoDalu.Tests
             Assert.Equal("传送距离超出授权上限", SkillTeleportRules.DescribeReason((int)SkillTeleportReasonCode.TooFar, null));
             Assert.Equal("落点跨越地牢/室内边界", SkillTeleportRules.DescribeReason((int)SkillTeleportReasonCode.DomainCrossing, null));
             Assert.Equal("目标不在该技能的可作用范围内", SkillTeleportRules.DescribeReason((int)SkillTeleportReasonCode.BadTarget, null));
+            // mp-client-restrict-relax（R5）：新增 RateLimited 码→人话
+            Assert.Equal("传送请求过于频繁，请稍后再试", SkillTeleportRules.DescribeReason((int)SkillTeleportReasonCode.RateLimited, null));
         }
 
         [Fact]

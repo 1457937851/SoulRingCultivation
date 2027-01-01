@@ -326,7 +326,8 @@ namespace DouluoDalu.Tests
 
             // 宿主：周期重拉接受 Failed（s_failedAt 计时重试）
             Assert.Contains("(s_session.Stage == SkillRegistrySyncStage.Failed", runtime);
-            Assert.Contains("&& s_failedAt >= 0f && now - s_failedAt >= ResyncIntervalSeconds", runtime);
+            // [规格同步 · mp-client-restrict-relax R6] Failed 重拉改用拆出的 FailedResyncIntervalSeconds（15s；稳态 60s 不动）
+            Assert.Contains("&& s_failedAt >= 0f && now - s_failedAt >= FailedResyncIntervalSeconds", runtime);
             // 宿主：主动重拉接受 Failed（投稿受理后即可恢复）
             Assert.Contains("s_session.Stage != SkillRegistrySyncStage.Completed && s_session.Stage != SkillRegistrySyncStage.Failed", runtime);
             // Core：RequestResync 接受 Failed（进行中仍拒）

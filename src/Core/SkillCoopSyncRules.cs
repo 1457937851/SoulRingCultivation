@@ -391,9 +391,9 @@ namespace DouluoDalu
     {
         /// <summary>报告距离在授权预算内（含 25% 物理余量）且没跨域 ⇒ 正常。</summary>
         Allowed = 0,
-        /// <summary>超出预算但未到回拉阈值 ⇒ 只记日志（防离散步长/丢包导致的假阳性误伤）。</summary>
+        /// <summary>超出预算但未到回拉阈值，或域翻转（mp-client-restrict-relax R4 降级为只记日志）⇒ 只记日志（防离散步长/丢包导致的假阳性误伤）。</summary>
         Suspicious = 1,
-        /// <summary>超预算到回拉阈值或落点跨域 ⇒ 服务器发回拉指令 + 记日志。</summary>
+        /// <summary>报告距离超过回拉阈值（名义距离 × RejectMultiplier）⇒ 服务器发回拉指令 + 记日志。</summary>
         Rejected = 2,
     }
 
@@ -424,11 +424,14 @@ namespace DouluoDalu
     ///
     /// 三条硬判定（全部纯函数，xUnit 直测）：
     /// <list type="number">
-    /// <item><b>距离上限</b>：报告的水平距离 &gt; 名义距离 × 1.25 ⇒ 可疑；&gt; × 2 ⇒ 拒绝回拉。
+    /// <item><b>距离上限</b>：报告的水平距离 &gt; 名义距离 × 1.25 ⇒ 可疑；&gt; × 3 ⇒ 拒绝回拉。
     ///   为什么留 25%：dash 扫掠是 0.5m 离散步推进 + 安全余量 0.25m + 贴地对齐，
-    ///   逐帧位移（speed&gt;0）还会因帧长把最后一段走满，实测略超名义值属正常。</item>
-    /// <item><b>域翻转</b>：起点与落点的 <c>Character.InInterior</c> 布尔不等价 ⇒ 直接拒绝
-    ///   （复用 <see cref="SkillDashPhysicsRules.IsDomainCrossing"/>，与 R3-c 本地判定同源）。</item>
+    ///   逐帧位移（speed&gt;0）还会因帧长把最后一段走满，实测略超名义值属正常。
+    ///   mp-client-restrict-relax（R4）：回拉倍数 2→3（超 2 倍就拉太可疑，抬到 3 倍）；
+    ///   距离优先判定，最大恶意位移仍回拉。</item>
+    /// <item><b>域翻转</b>：起点与落点的 <c>Character.InInterior</c> 布尔不等价 ⇒ 仅记可疑日志不回拉
+    ///   （mp-client-restrict-relax R4 降级：该判据对穿层/上下楼位移偏敏感，误触代价是把玩家拉回危险处）；
+    ///   判据仍复用 <see cref="SkillDashPhysicsRules.IsDomainCrossing"/>，与 R3-c 本地判定同源。</item>
     /// <item><b>取不到真值</b>（服务器没这条定义 / 报告距离非有限数）⇒ **放行**（判不了就不改变旧行为）。</item>
     /// </list>
     /// 水面判定不在这里重复：本地位移路径（TraversalRuntime 的 C31 三道门）已在每 0.5m 步拦水面，
@@ -439,11 +442,14 @@ namespace DouluoDalu
         /// <summary>物理余量倍数（离散步 + 安全余量 + 逐帧走满最后一段）。</summary>
         public const float BudgetTolerance = 1.25f;
 
-        /// <summary>回拉阈值倍数（远超物理余量 ⇒ 只能是定义不一致或作弊）。</summary>
-        public const float RejectMultiplier = 2f;
+        /// <summary>回拉阈值倍数（远超物理余量 ⇒ 只能是定义不一致或作弊）。mp-client-restrict-relax（R4）：2→3。</summary>
+        public const float RejectMultiplier = 3f;
 
         /// <summary>名义距离下限（与 dash 执行口 `Mathf.Max(0.5f, DashDistance)` 同口径）。</summary>
         public const float MinimumAuthorizedMeters = 0.5f;
+
+        /// <summary>mp-client-restrict-relax（R4）：客机被回拉时的一行居中提示（单源文案，原为纯静默日志）。</summary>
+        public const string RecallNoticeZh = "位移被判定超出允许范围，已被拉回起点";
 
         /// <summary>名义距离下限归一：0/负/NaN 一律按 <see cref="MinimumAuthorizedMeters"/> 起算。</summary>
         private static float ResolveAuthorized(float authoritativeDashDistance)
@@ -482,16 +488,17 @@ namespace DouluoDalu
             result.RejectMeters = result.AuthorizedMeters * RejectMultiplier;
             result.DomainCrossing = SkillDashPhysicsRules.IsDomainCrossing(startInterior, landingInterior);
 
-            if (result.DomainCrossing)
-            {
-                result.Verdict = SkillDashAuditVerdict.Rejected;
-                result.Reason = "位移跨地牢/室内域边界";
-                return result;
-            }
+            // mp-client-restrict-relax（R4）：距离优先（最大恶意的仍回拉）；域翻转降级为可疑（只记日志不回拉）。
             if (result.ReportedMeters > result.RejectMeters)
             {
                 result.Verdict = SkillDashAuditVerdict.Rejected;
-                result.Reason = "位移距离超授权上限 2 倍";
+                result.Reason = "位移距离超授权上限 " + RejectMultiplier.ToString("0.#", CultureInfo.InvariantCulture) + " 倍";
+                return result;
+            }
+            if (result.DomainCrossing)
+            {
+                result.Verdict = SkillDashAuditVerdict.Suspicious;
+                result.Reason = "位移跨地牢/室内域边界（仅记录，不回拉）";
                 return result;
             }
             if (result.ReportedMeters > result.LimitMeters)

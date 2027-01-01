@@ -77,6 +77,8 @@ namespace DouluoDalu.Tests
         {
             Assert.Equal("swap_caster", SkillTeleportRules.SwapDeliverMode);
             Assert.Equal(2.5f, SkillTeleportRules.SwapCasterDriftToleranceMeters);
+            // mp-client-restrict-relax（R5）：非 swap_caster 落点漂移容差 1m→2m（Core 单源）
+            Assert.Equal(2f, SkillTeleportRules.DeliverDriftToleranceMeters);
         }
 
         /// <summary>

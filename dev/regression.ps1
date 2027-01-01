@@ -1527,12 +1527,13 @@ try {
     if (Test-Path $cfgPath) {
         $cfgT02 = Get-Content $cfgPath -Raw -Encoding UTF8
         # 断言口径随产品有意升版同步（不是为消红放宽，判据强度不降：仍钉唯一确定版本值）：
-        # 真源 src/Core/ConfigDefaultMigrationRules.cs `CurrentDefaultsVersion = 12`（`VersionTwelve = 12`）。
+        # 真源 src/Core/ConfigDefaultMigrationRules.cs `CurrentDefaultsVersion = 13`（`VersionThirteen = 13`）。
         # 第 7 版 = 武魂真身默认时长 25s→300s（R-rb1 ④ 曾钉 7）；
         # 第 8 版 = 食物/箭矢快捷默认键 F1~F6→Alt+1~6（2026-12-16 尘直接要求，merge c2f251c1）
         # 第 12 版 = 魂技工坊积分再平衡 6 键（2026-12-22；额度 20/3.4→8/6.5 + 4 个分母 40/40/10/40→16/16/20/20）。
+        # 第 13 版 = 客机限制放宽批 3 个 Int 默认值（2026-12-31；召唤合计上限 6 / 每玩家实体合计 16 / 传送请求速率每10秒 3）。
         # 旧值 4 是 v4 波次的历史快照。
-        AssertRegex 't02 cfg 默认值迁移版本=12' $cfgT02 '(?m)^\s*默认值迁移版本\s*=\s*12\b'
+        AssertRegex 't02 cfg 默认值迁移版本=13' $cfgT02 '(?m)^\s*默认值迁移版本\s*=\s*13\b'
         AssertRegex 't02 cfg 年限倍率步长=15' $cfgT02 '(?m)^\s*年限倍率步长\s*=\s*15\b'
         AssertRegex 't02 cfg 年限倍率上限=60' $cfgT02 '(?m)^\s*年限倍率上限\s*=\s*60\b'
         # v4 波 A 迁移结果：生态区间与环上限必须已升级（否则老 cfg 永远跑旧默认，t13 必红）
@@ -2964,7 +2965,7 @@ try {
     RunCmd 'dd_clearskills' | Out-Null
     RunCmd 'dd_buffclear' | Out-Null
 
-    # ---- ⑧ 轻度越级（R≈1.15，13% 档）4 轮灵魂震荡：真实扣血但未死 -> 突破吸收 rings+1 ----
+    # ---- ⑧ 轻度越级（R≈1.15，f≈0.078）4 轮灵魂震荡：真实扣血但未死 -> 突破吸收 rings+1 ----
     RunCmd 'dd_buffclear' | Out-Null
     $godMild = RunCmd 'god'
     if ($godMild -match 'True') { $godMild = RunCmd 'god' }
@@ -3001,16 +3002,21 @@ try {
     RunCmd 'dd_respawn' | Out-Null
     $resMild = RunCmd 'dd_resist'
     $maxHpMild = if ($resMild -match '生命\s+[\d.]+/([\d.]+)') { [double]$Matches[1] } else { 0.0 }
-    # 每轮 = 13% 最大生命 + (4 + 3×环位)；给「总伤 - 20% 最大生命」的护盾，保证最后一轮真实掉血但存活
+    # 越级震荡每轮 = H(槽位) × f(R)，R = 年份 / 正常槽位上限（不含体质）——2026-12-30 重构，真源 .scratch/mp-shock-dynamic-cap/spec.md §2
+    # R 的分母 B 按默认上限表取（脚本全篇未改 [魂环]各槽吸收上限，:1540 仅断言默认值）；不拿 $mildCap（那是有效上限 E）
+    $mildYear = [int]([Math]::Floor($mildCap * 1.15))              # ← 先算年份（M1：必须在护盾计算前）
+    $mildBase = @(423,764,1760,5000,12000,20000,50000,80000,1500000)[[Math]::Max(0,[Math]::Min(8,$mildSlot-1))]
+    $shockH   = @(180,270,350,400,460,540,600,760,1000)[[Math]::Max(0,[Math]::Min(8,$mildSlot-1))]
+    $mildR = $mildYear / [double]$mildBase
+    $mildF = if ($mildR -le 1.0) { 0.0 } elseif ($mildR -le 1.25) { 0.52*($mildR-1.0) } elseif ($mildR -le 1.55) { 0.13+($mildR-1.25)*0.08/0.30 } elseif ($mildR -le 1.85) { 0.21+($mildR-1.55)*0.10/0.30 } else { 0.31+($mildR-1.85)*0.24/0.65 }
+    $mildTotal = 4.0 * $shockH * $mildF
+    # 给「总伤 - 20% 最大生命」的护盾，保证最后一轮真实掉血但存活
     # W10 自带 1.35x 护盾效用倍率，请求护盾时折算 / 1.35 使实际生效护盾精准等于目标值
-    $mildFixed = 4.0 + 3.0 * $mildSlot
-    $mildTotal = 4.0 * (0.13 * $maxHpMild + $mildFixed)
     $mildShieldTarget = [Math]::Max(0.0, $mildTotal - 0.20 * $maxHpMild)
     $mildShieldReq = $mildShieldTarget / 1.35
     if ($mildShieldReq -gt 0.5) {
         AssertRegex 't13 shock mild shield applied' (RunCmd ("dd_testshield " + [Math]::Round($mildShieldReq, 1))) 'shield=([\d.]+)'
     }
-    $mildYear = [int]([Math]::Floor($mildCap * 1.15))
     RunCmd ("dd_dropring " + $mildYear) | Out-Null
     Start-Sleep -Milliseconds 400
     Assert 't13 shock mild ring dropped' (RunCmd 'dd_lootinfo') ("year=" + $mildYear)
@@ -3051,7 +3057,7 @@ try {
     # ⑧ 收尾：清掉自给的「高血肉肠」恢复干净食物态隔离，⑨ 及后续工单用例不再受抬升 maxHp 影响
     RunCmd 'dd_clearfood' | Out-Null
 
-    # ---- ⑨ ★最后★ 极端超限（R≈2.2，55% 档）：原「挂死志护印仍被震死、无 1 血保底」——R-rb2 族 B 下线死志护印前提，保留震荡中阵亡/魂环不吸收断言 ----
+    # ---- ⑨ ★最后★ 极端超限（R≈2.2，f≈0.439）：原「挂死志护印仍被震死、无 1 血保底」——R-rb2 族 B 下线死志护印前提，保留震荡中阵亡/魂环不吸收断言 ----
     RunCmd 'dd_buffclear' | Out-Null
     RunCmd 'dd_setsoul B10' | Out-Null
     RunCmd 'dd_clearskills' | Out-Null
@@ -4298,7 +4304,8 @@ try {
     #   → dd_xp 800000（0 环上限 10 ⇒ 停在 Lv10，确保过第 1 环等级门 Lv.10；到上限 Exp 被钳到 Need(10)）
     #   → dd_invopen + 切 Overview 页签（左区常驻根入导出面）。
     # 断言1（0 环 Lv10）：AbsorbHintText 走「达标」分支 ⇒ 返回 charsheet_absorb_cap_single/_both（共同前缀
-    #   「可吸收魂环：当前等级上限」，CraftingTabAppearanceView.AbsorbHintText + Localization.cs）。
+    #   「可吸收魂环：上限」，CraftingTabAppearanceView.AbsorbHintText + Localization.cs；
+    #   1.10.6 起文案改为 v2：「可吸收魂环：上限 {0}」／「可吸收魂环：上限 {0}（{1}）」（主数字＝动态上限绿、括号＝拆解灰，命令回显带标签但本子串仍连续命中）。
     RunCmd 'dd_setsoul W01' | Out-Null
     RunCmd 'dd_trimrings 0' | Out-Null
     RunCmd 'dd_xp 800000' | Out-Null
@@ -4306,7 +4313,7 @@ try {
     Start-Sleep -Milliseconds 900
     RunCmd 'dd_charsheet tab Overview' | Out-Null
     $textF34Zero = (RunCmd 'dd_charsheet text') -replace '[\r\n]+dd: charsText chunk\d+=', ''
-    Assert 'f34 absorb hint zero-ring shown' $textF34Zero '可吸收魂环：当前等级上限'
+    Assert 'f34 absorb hint zero-ring shown' $textF34Zero '可吸收魂环：上限'
     # 再补 6 环（每环 dd_absorb 423；dd_absorb 不校验等级门但保留只读/满环/震荡中三闸，故照 Ensure-Rings 口径
     #   读态闭环重试，但不额外产生 PASS 判定点）：6×423 溢出经验把等级抬到 ≈Lv20 < Lv70（RequiredLevelForNextRing(6)=70）
     #   ⇒ 命中「未达等级」分支，P3 ② 后返回 charsheet_absorb_level_gate 显式说明「需先升到 Lv.70 才能吸收第 7 环」

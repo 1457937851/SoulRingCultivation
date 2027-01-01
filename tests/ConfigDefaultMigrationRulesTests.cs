@@ -71,6 +71,10 @@ namespace DouluoDalu.Tests
                 "治理-积分分母.attack_speed_pct=" + "40" + "->" + ConfigDefaultMigrationRules.FormatValue(ConfigDefaultMigrationRules.StatDenominatorDefault("attack_speed_pct")),
                 // 第 5 版（词缀扩 6 档）：旧 5 段出厂串 -> 新 6 段；总数帽 6 -> 7
                 "词缀.最大词缀数=" + "6" + "->" + "7",
+                // 第 13 版（mp-client-restrict-relax，2026-12-31）：客机限制放宽批 3 个 Int 默认值
+                "治理-参数钳制.召唤合计上限=" + "6" + "->" + ConfigDefaultMigrationRules.FormatValue(SkillGovernanceLimitValues.Defaults.MaxSummonsPerPlayer),
+                "治理-性能预算.每玩家实体合计=" + "16" + "->" + ConfigDefaultMigrationRules.FormatValue(SkillGovernanceLimitValues.Defaults.MaxEntityTotalPerPlayer),
+                "治理-传送钳制.请求速率每10秒=" + "3" + "->" + ConfigDefaultMigrationRules.FormatValue(SkillGovernanceLimitValues.Defaults.TeleportRequestsPerWindow),
                 // 第 8 版（2026-12-16 尘需求）：食物/箭矢快捷默认键 F1~F6 -> Alt+1~Alt+6（左 Alt 组合）
                 "按键.食物快捷1=F1->Alpha1 + LeftAlt",
                 "按键.食物快捷2=F2->Alpha2 + LeftAlt",
@@ -89,10 +93,11 @@ namespace DouluoDalu.Tests
             Assert.Equal(expected, actual);
             // F9（D21 魂力回速①）：新增 v11 Float 规则（魂力.每级回复加成 0.015->0.005）⇒ RuleCount 39->40、Float 13->14
             // 2026-12-22 v12 批：新增 6 条 Float 规则（积分额度 2 + 积分分母 4）⇒ RuleCount 40->46、Float 14->20
-            Assert.Equal(46, ConfigDefaultMigrationRules.RuleCount);
+            // 2026-12-31 v13 批（mp-client-restrict-relax）：新增 3 条 Int 规则 ⇒ RuleCount 46->49、Int 1->4
+            Assert.Equal(49, ConfigDefaultMigrationRules.RuleCount);
             Assert.Equal(19, ConfigDefaultMigrationRules.StringRules.Count);
             Assert.Equal(20, ConfigDefaultMigrationRules.FloatRules.Count);
-            Assert.Single(ConfigDefaultMigrationRules.IntRules);
+            Assert.Equal(4, ConfigDefaultMigrationRules.IntRules.Count);
             Assert.Equal(6, ConfigDefaultMigrationRules.ShortcutRules.Count);
         }
 
@@ -188,7 +193,8 @@ namespace DouluoDalu.Tests
         [InlineData(9, true)]     // v9 cfg 仍需升级第 10 版生态区间（S19 生态二批）
         [InlineData(10, true)]    // v10 cfg 仍需升级第 11 版每级回复加成（F9 · D21 魂力回速①）
         [InlineData(11, true)]    // v11 cfg 仍需升级第 12 版 6 个积分键（2026-12-22 积分再平衡）
-        [InlineData(12, false)]
+        [InlineData(12, true)]    // v12 cfg 仍需升级第 13 版 3 个 Int 默认值（2026-12-31 mp-client-restrict-relax）
+        [InlineData(13, false)]
         [InlineData(int.MaxValue, false)]
         public void ShouldMigrate_OnlyAcceptsOlderStoredVersions(int storedVersion, bool expected)
         {
@@ -459,13 +465,14 @@ namespace DouluoDalu.Tests
 
         // ---------- 第 6 版：降回复方案 B（每级 0.04 -> 0.015、每环 0.10 -> 0.04；2026-12-07 尘拍板） ----------
 
-        // 版本号锁：升到 12（改了必须走这里，防悄悄漂移）
+        // 版本号锁：升到 13（改了必须走这里，防悄悄漂移）
         [Fact]
-        public void CurrentDefaultsVersion_IsTwelve()
+        public void CurrentDefaultsVersion_IsThirteen()
         {
-            Assert.Equal(12, ConfigDefaultMigrationRules.CurrentDefaultsVersion);
-            Assert.Equal(ConfigDefaultMigrationRules.CurrentDefaultsVersion, ConfigDefaultMigrationRules.VersionTwelve);
+            Assert.Equal(13, ConfigDefaultMigrationRules.CurrentDefaultsVersion);
+            Assert.Equal(ConfigDefaultMigrationRules.CurrentDefaultsVersion, ConfigDefaultMigrationRules.VersionThirteen);
             // 版本号必须单调递增，否则更老的 cfg 会漏评
+            Assert.True(ConfigDefaultMigrationRules.VersionThirteen > ConfigDefaultMigrationRules.VersionTwelve);
             Assert.True(ConfigDefaultMigrationRules.VersionTwelve > ConfigDefaultMigrationRules.VersionEleven);
             Assert.True(ConfigDefaultMigrationRules.VersionEleven > ConfigDefaultMigrationRules.VersionTen);
             Assert.True(ConfigDefaultMigrationRules.VersionTen > ConfigDefaultMigrationRules.VersionNine);
@@ -784,6 +791,44 @@ namespace DouluoDalu.Tests
             Assert.Equal(expected ? 8f : 20f, migrated, 4);
         }
 
+        // ---------- 第 13 版：客机限制放宽批 3 个 Int 默认值（2026-12-31 尘拍板 · mp-client-restrict-relax） ----------
+
+        [Fact]
+        public void VersionThirteen_RelaxDefaults_LegacyDefaultsMigrate()
+        {
+            Assert.Equal("治理-参数钳制.召唤合计上限", ConfigDefaultMigrationRules.SummonsPerPlayerV13.Key);
+            Assert.Equal(6, ConfigDefaultMigrationRules.SummonsPerPlayerV13.LegacyValue);
+            Assert.Equal(8, ConfigDefaultMigrationRules.SummonsPerPlayerV13.CurrentValue);
+            Assert.Equal(ConfigDefaultMigrationRules.VersionThirteen, ConfigDefaultMigrationRules.SummonsPerPlayerV13.IntroducedInVersion);
+            Assert.Equal("治理-性能预算.每玩家实体合计", ConfigDefaultMigrationRules.MaxEntityTotalV13.Key);
+            Assert.Equal(16, ConfigDefaultMigrationRules.MaxEntityTotalV13.LegacyValue);
+            Assert.Equal(24, ConfigDefaultMigrationRules.MaxEntityTotalV13.CurrentValue);
+            Assert.Equal(ConfigDefaultMigrationRules.VersionThirteen, ConfigDefaultMigrationRules.MaxEntityTotalV13.IntroducedInVersion);
+            Assert.Equal("治理-传送钳制.请求速率每10秒", ConfigDefaultMigrationRules.TeleportRequestsPerWindowV13.Key);
+            Assert.Equal(3, ConfigDefaultMigrationRules.TeleportRequestsPerWindowV13.LegacyValue);
+            Assert.Equal(8, ConfigDefaultMigrationRules.TeleportRequestsPerWindowV13.CurrentValue);
+            Assert.Equal(ConfigDefaultMigrationRules.VersionThirteen, ConfigDefaultMigrationRules.TeleportRequestsPerWindowV13.IntroducedInVersion);
+
+            // v12 cfg 必须能迁到新值（旧出厂值精确命中）
+            int migrated;
+            Assert.True(ConfigDefaultMigrationRules.TryMigrate(12, ConfigDefaultMigrationRules.SummonsPerPlayerV13, 6, out migrated));
+            Assert.Equal(8, migrated);
+            Assert.True(ConfigDefaultMigrationRules.TryMigrate(12, ConfigDefaultMigrationRules.MaxEntityTotalV13, 16, out migrated));
+            Assert.Equal(24, migrated);
+            Assert.True(ConfigDefaultMigrationRules.TryMigrate(12, ConfigDefaultMigrationRules.TeleportRequestsPerWindowV13, 3, out migrated));
+            Assert.Equal(8, migrated);
+
+            // 玩家自定义值不覆盖；v13 及以后幂等
+            Assert.False(ConfigDefaultMigrationRules.TryMigrate(12, ConfigDefaultMigrationRules.SummonsPerPlayerV13, 7, out migrated));
+            Assert.Equal(7, migrated);
+            Assert.False(ConfigDefaultMigrationRules.TryMigrate(12, ConfigDefaultMigrationRules.MaxEntityTotalV13, 20, out migrated));
+            Assert.Equal(20, migrated);
+            Assert.False(ConfigDefaultMigrationRules.TryMigrate(12, ConfigDefaultMigrationRules.TeleportRequestsPerWindowV13, 5, out migrated));
+            Assert.Equal(5, migrated);
+            Assert.False(ConfigDefaultMigrationRules.TryMigrate(13, ConfigDefaultMigrationRules.SummonsPerPlayerV13, 6, out migrated));
+            Assert.Equal(6, migrated);
+        }
+
         // 第 6 版边界：v5 cfg 只评估第 6 版新增的两项，绝不再碰第 2~5 版的旧默认值
         [Fact]
         public void VersionFiveConfig_OnlyMigratesTheVersionSixRules()
@@ -837,10 +882,10 @@ namespace DouluoDalu.Tests
             Assert.Equal(custom, migrated, 4);
         }
 
-        // 情形 3：版本 >= 当前版本（v12 后）幂等——即使玩家后来手动把值调回 25，也不再被改写
+        // 情形 3：版本 >= 当前版本（v13 后）幂等——即使玩家后来手动把值调回 25，也不再被改写
         [Theory]
-        [InlineData(12)]
         [InlineData(13)]
+        [InlineData(14)]
         public void VersionSeven_TrueBodyDuration_IsIdempotentAtOrAboveSeven(int storedVersion)
         {
             float migrated;
@@ -1108,7 +1153,8 @@ namespace DouluoDalu.Tests
             Assert.Equal(ConfigDefaultMigrationRules.RuleCount, ruleFields.Length);
             // F9（D21 魂力回速①）：新增 v11 规则 ⇒ 规则字段 39->40
             // 2026-12-22 v12 批：新增 6 条积分规则 ⇒ 规则字段 40->46
-            Assert.Equal(46, ruleFields.Length);
+            // 2026-12-31 v13 批（mp-client-restrict-relax）：新增 3 条 Int 规则 ⇒ 规则字段 46->49
+            Assert.Equal(49, ruleFields.Length);
 
             // 口实二：每一条都必须接到宿主
             foreach (string name in ruleFields)
@@ -1134,10 +1180,12 @@ namespace DouluoDalu.Tests
         [Fact]
         public void DistinctKeyCount_IsTheReachableUpperBoundOfMigrated()
         {
-            Assert.Equal(36, ConfigDefaultMigrationRules.DistinctKeyCount);
-            // 46 条规则里：极北键 3 条（v2/v4/v10）、其余 7 个生态键各 2 条（v4/v10）、
+            // [规格同步 · mp-client-restrict-relax R5/R9 v13] RuleCount 46→49、DistinctKeyCount 36→39（3 条新 Int 规则各用全新键；
+            // 差值 49−39 仍 = 10，与审察 B-2 订正一致，本断言不改）
+            Assert.Equal(39, ConfigDefaultMigrationRules.DistinctKeyCount);
+            // 49 条规则里：极北键 3 条（v2/v4/v10）、其余 7 个生态键各 2 条（v4/v10）、
             // 「魂力.每级回复加成」2 条（v6 0.04 / v11 0.015，同一键不增 DistinctKeyCount）
-            // ⇒ 重复数 = 46 − 36 = 10。
+            // ⇒ 重复数 = 49 − 39 = 10。
             Assert.Equal(10, ConfigDefaultMigrationRules.RuleCount - ConfigDefaultMigrationRules.DistinctKeyCount);
 
             // 逐条喂旧出厂值：每条规则确实都能命中 ⇒ 规则层上限是 RuleCount，没有死规则
@@ -1253,10 +1301,10 @@ namespace DouluoDalu.Tests
             Assert.Null(mod);
         }
 
-        // 情形 3：版本 >= 当前版本（v12 后）幂等——玩家之后手动改回 F1 也不再被改写
+        // 情形 3：版本 >= 当前版本（v13 后）幂等——玩家之后手动改回 F1 也不再被改写
         [Theory]
-        [InlineData(12)]
         [InlineData(13)]
+        [InlineData(14)]
         public void VersionEight_QuickbarShortcut_IsIdempotentAtOrAboveEight(int storedVersion)
         {
             string main;

@@ -109,11 +109,12 @@ namespace DouluoDalu.Tests
         }
 
         [Fact]
-        public void SourceLock_RegressionScript_MigrationVersionAssertionIsTwelve()
+        public void SourceLock_RegressionScript_MigrationVersionAssertionIsThirteen()
         {
             string script = ReadSource("dev", "regression.ps1");
-            // 2026-12-22 v12（积分再平衡 6 键）后同步（原钉 11）
-            Assert.Contains("AssertRegex 't02 cfg 默认值迁移版本=12' $cfgT02", script);
+            // 2026-12-31 v13（客机限制放宽批 3 键）后同步（原钉 12）
+            Assert.Contains("AssertRegex 't02 cfg 默认值迁移版本=13' $cfgT02", script);
+            Assert.DoesNotContain("AssertRegex 't02 cfg 默认值迁移版本=12'", script);
             Assert.DoesNotContain("AssertRegex 't02 cfg 默认值迁移版本=11'", script);
             Assert.DoesNotContain("AssertRegex 't02 cfg 默认值迁移版本=10'", script);
             Assert.DoesNotContain("AssertRegex 't02 cfg 默认值迁移版本=9'", script);

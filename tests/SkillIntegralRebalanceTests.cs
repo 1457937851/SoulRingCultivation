@@ -232,101 +232,108 @@ namespace DouluoDalu.Tests
         }
 
         [Fact]
-        public void ShockNote_Tier1_AtExact125Boundary_Is13Pct_52PctTotal()
+        public void ShockNote_Tier1_AtExact125Boundary_Is130PerRound_520Total()
         {
-            // 槽 9 上限 1,500,000 ⇒ 1.25× = 1,875,000 恰好在档位边界上（R ≤ 1.25 ⇒ 13%）
+            // 槽 9 上限 1,500,000 ⇒ 1.25× = 1,875,000 恰好在档位边界上（R ≤ 1.25 ⇒ f = 0.13）
+            // H(9) = 1000 ⇒ 每轮 130、4 轮合计 520
             int cap = SkillForgeIntegralRules.SlotCap(9);
             Assert.Equal(1500000, cap);
             int year = 1875000;
             Assert.Equal(1.25f, year / (float)cap);
-            Assert.Equal(0.13f, SoulShockRules.DamagePct(year, cap), 4);
+            Assert.Equal(0.13f, SoulShockRules.DamageRatio(year, cap), 4);
 
             bool fatal;
             string note = SkillForgeDesignYearRules.OverLimitShockNote(year, 9, out fatal);
             Assert.False(fatal);
             Assert.NotNull(note);
             int rounds = SoulShockRules.RoundCount;
-            float fixedPerRound = SoulShockRules.FixedDamagePerRound(9); // 4 + 3×9 = 31
-            Assert.Equal(31f, fixedPerRound, 4);
+            float perRound = SoulShockRules.PerRoundDamage(year, cap, 9); // 1000 × 0.13 = 130
+            Assert.Equal(130f, perRound, 4);
             Assert.Contains("超限年份 1875000 年（这一档上限 1500000 年的 1.25 倍）", note);
             Assert.Contains("灵魂震荡 " + rounds.ToString(CultureInfo.InvariantCulture) + " 轮", note);
-            Assert.Contains("每轮扣 13% 最大生命 + 31 点固定真伤", note);
-            Assert.Contains("合计约 52% 最大生命 + 124 点固定真伤", note);
+            Assert.Contains("每轮扣 130 点真伤（合计约 520 点；先扣护盾再扣真伤、无视护甲）", note);
             Assert.Contains("血量够能挺过去", note);
             Assert.Contains("只是设计额度", note);
-            // 审核 M1：文案尾部必须带「原始上限最坏情况 / 体质加成阈值更高」兜底句（消解与上方两上限行矛盾）
+            // 审核 M1：文案尾部必须带「原始上限最坏情况 / 体质加成阈值更高」兜底句
             Assert.Contains("最坏情况", note);
-            Assert.Contains("体质加成", note);
+            Assert.Contains("伤害会更轻", note);
             Assert.DoesNotContain("必死", note);
+            Assert.DoesNotContain("最大生命", note);
+            Assert.DoesNotContain("固定真伤", note);
         }
 
         [Fact]
-        public void ShockNote_Tier2_JustAbove125_Is21Pct_NotFatal()
+        public void ShockNote_Tier2_JustAbove125_IsMedium_NotFatal()
         {
             int cap = SkillForgeIntegralRules.SlotCap(9);
-            int year = 1875001; // 刚过 1.25× ⇒ 21%
-            Assert.Equal(0.21f, SoulShockRules.DamagePct(year, cap), 4);
+            int year = 1875001; // 刚过 1.25× ⇒ f 略 > 0.13（仍 << 0.15 ⇒ 每轮 130 / 合计 520 的显示值不变）
+            Assert.True(SoulShockRules.DamageRatio(year, cap) > 0.13f);
             bool fatal;
             string note = SkillForgeDesignYearRules.OverLimitShockNote(year, 9, out fatal);
             Assert.False(fatal);
-            Assert.Contains("每轮扣 21% 最大生命 + 31 点固定真伤", note);
-            Assert.Contains("合计约 84% 最大生命 + 124 点固定真伤", note);
+            Assert.Contains("每轮扣 130 点真伤", note);
+            Assert.Contains("合计约 520 点", note);
             Assert.Contains("血量不够会爆体致死", note);
             Assert.DoesNotContain("必死", note);
         }
 
         [Fact]
-        public void ShockNote_Tier2_AtExact155Boundary_Is21Pct_NotFatal()
+        public void ShockNote_Tier2_AtExact155Boundary_Is210PerRound_NotFatal()
         {
-            // 1.55 × 1,500,000 = 2,325,000 恰在档位上（R ≤ 1.55 ⇒ 21%，还不到必死档）
+            // 1.55 × 1,500,000 = 2,325,000 恰在档位上（R ≤ 1.55 ⇒ f = 0.21；H(9)=1000 ⇒ 每轮 210、合计 840）
             int cap = SkillForgeIntegralRules.SlotCap(9);
             int year = 2325000;
             Assert.Equal(1.55f, year / (float)cap);
-            Assert.Equal(0.21f, SoulShockRules.DamagePct(year, cap), 4);
+            Assert.Equal(0.21f, SoulShockRules.DamageRatio(year, cap), 4);
             bool fatal;
             string note = SkillForgeDesignYearRules.OverLimitShockNote(year, 9, out fatal);
             Assert.False(fatal);
-            Assert.Contains("每轮扣 21% 最大生命", note);
-            Assert.Contains("合计约 84% 最大生命", note);
+            Assert.Contains("每轮扣 210 点真伤", note);
+            Assert.Contains("合计约 840 点", note);
             Assert.Contains("血量不够会爆体致死", note);
         }
 
         [Fact]
-        public void ShockNote_Tier3_JustAbove155_Is31Pct_Fatal()
+        public void ShockNote_Tier3_JustAbove155_IsHeavyTier_Fatal()
         {
-            // 2,325,001 ⇒ R > 1.55 ⇒ 31% × 4 = 124% 最大生命 ⇒ 必死
+            // 2,325,001 ⇒ R > 1.55 ⇒「重档」（旗标 fatal=true；语义已从「必死」改为「重档」）
+            // f ≈ 0.21+ε ⇒ 每轮 210 / 合计 840（显示值不变）；K = 4×f(1.55) = 0.84
             int cap = SkillForgeIntegralRules.SlotCap(9);
             int year = 2325001;
-            Assert.Equal(0.31f, SoulShockRules.DamagePct(year, cap), 4);
+            Assert.True(SoulShockRules.DamageRatio(year, cap) > 0.21f);
             bool fatal;
             string note = SkillForgeDesignYearRules.OverLimitShockNote(year, 9, out fatal);
             Assert.True(fatal);
-            Assert.Contains("每轮扣 31% 最大生命 + 31 点固定真伤", note);
-            Assert.Contains("合计约 124% 最大生命 + 124 点固定真伤", note);
-            Assert.Contains("必死", note);
-            Assert.Contains("任何血量都扛不住", note);
+            Assert.Contains("每轮扣 210 点真伤", note);
+            Assert.Contains("合计约 840 点", note);
+            Assert.Contains("重档", note);
+            Assert.Contains("基准血量 H 的 0.84 倍", note);
+            Assert.Contains("实际生死看你当前血量/护盾与角色面板的动态上限", note);
             Assert.Contains("只是设计额度", note);
+            Assert.DoesNotContain("必死", note);
+            Assert.DoesNotContain("任何血量都扛不住", note);
         }
 
         [Fact]
-        public void ShockNote_FarAbove185_Is55Pct_Fatal()
+        public void ShockNote_FarAbove185_IsHeavyTier_Fatal()
         {
-            // R > 1.85 ⇒ 第四档 55%（4 轮 220%）同样必死（不是把 31% 写死）
+            // R > 1.85 ⇒ f > 0.31（不是把 0.31 写死）；year 2,775,001 ⇒ f ≈ 0.31000026 ⇒ 每轮 310 / 合计 1240
             int cap = SkillForgeIntegralRules.SlotCap(9);
             int year = 2775001;
-            Assert.Equal(0.55f, SoulShockRules.DamagePct(year, cap), 4);
+            Assert.True(SoulShockRules.DamageRatio(year, cap) > 0.31f);
             bool fatal;
             string note = SkillForgeDesignYearRules.OverLimitShockNote(year, 9, out fatal);
             Assert.True(fatal);
-            Assert.Contains("每轮扣 55% 最大生命", note);
-            Assert.Contains("合计约 220% 最大生命", note);
-            Assert.Contains("必死", note);
+            Assert.Contains("每轮扣 310 点真伤", note);
+            Assert.Contains("合计约 1240 点", note);
+            Assert.Contains("重档", note);
+            Assert.DoesNotContain("必死", note);
         }
 
         [Fact]
-        public void ShockNote_FollowsInjectedSlotCapAndSlotFixedDamage()
+        public void ShockNote_FollowsInjectedSlotCapAndSlotHpBase()
         {
-            // 数字必须现调 SlotCap（房主改 cfg 上限会跟着变）+ FixedDamagePerRound（环位不同固定真伤不同）
+            // 数字必须现调 SlotCap（房主改 cfg 上限会跟着变）+ ShockHpBase（环位不同基准不同：H(1)=180）
             Func<int, int> oldResolver = SkillForgeIntegralRules.SlotCapResolver;
             try
             {
@@ -335,17 +342,21 @@ namespace DouluoDalu.Tests
                 string note = SkillForgeDesignYearRules.OverLimitShockNote(120, 1, out fatal);
                 Assert.False(fatal);
                 Assert.Contains("超限年份 120 年（这一档上限 100 年的 1.2 倍）", note);
-                Assert.Contains("每轮扣 13% 最大生命 + 7 点固定真伤", note);   // 槽 1 固定 = 4 + 3×1 = 7
-                Assert.Contains("合计约 52% 最大生命 + 28 点固定真伤", note);
+                // R=1.2 ⇒ f = 0.52×0.2 = 0.104；H(1)=180 ⇒ 每轮 18.72、合计 74.88
+                Assert.Contains("每轮扣 18.72 点真伤", note);
+                Assert.Contains("合计约 74.88 点", note);
+                Assert.Contains("血量够能挺过去", note);
 
-                // 同一超限年份，房主把上限改低到 70 ⇒ R = 1.71 ⇒ 31% ⇒ 必死（文案跟着上限走）
+                // 同一超限年份，房主把上限改低到 70 ⇒ R = 1.714（落 1.55..1.85 段）⇒ f = 0.21+(1.714−1.55)×(0.10/0.30) = 0.2647619
+                // ⇒ 每轮 47.66、合计 190.63；R > 1.55 ⇒ 重档（文案跟着上限走）
                 SkillForgeIntegralRules.SlotCapResolver = delegate { return 70; };
                 string tight = SkillForgeDesignYearRules.OverLimitShockNote(120, 1, out fatal);
                 Assert.True(fatal);
-                Assert.Equal(0.31f, SoulShockRules.DamagePct(120, 70f), 4);
+                Assert.Equal(0.2647619f, SoulShockRules.DamageRatio(120, 70f), 5);
                 Assert.Contains("这一档上限 70 年的 1.71 倍", tight);
-                Assert.Contains("每轮扣 31% 最大生命 + 7 点固定真伤", tight);
-                Assert.Contains("必死", tight);
+                Assert.Contains("每轮扣 47.66 点真伤", tight);
+                Assert.Contains("合计约 190.63 点", tight);
+                Assert.Contains("重档", tight);
 
                 // 上限抬高到 500 ⇒ 120 年不再超限 ⇒ 零噪声
                 SkillForgeIntegralRules.SlotCapResolver = delegate { return 500; };
@@ -368,16 +379,18 @@ namespace DouluoDalu.Tests
             string core = SourceLockKit.StripComments(ReadSource("src", "Core", "SkillForgeDesignYearRules.cs"));
             string body = SourceLockKit.ExtractMethodBody(core, "public static string OverLimitShockNote(");
             // 禁抄字面量百分比 / 小数（13% / 21% / 31% / 55% 与 4 轮合计）；必须走 SoulShockRules
-            string[] forbidden = { "13%", "21%", "31%", "55%", "52%", "84%", "124%", "0.13", "0.21", "0.31", "0.55" };
+            // 2026-12-30：禁抄字面表扩充（新增斜率 / 反解倍数，防在 Note 里抄斜率或倍数）
+            string[] forbidden = { "13%", "21%", "31%", "55%", "52%", "84%", "124%", "0.13", "0.21", "0.31", "0.55",
+                "0.52", "4/15", "1/3", "24/65", "3.75", "2.7083333" };
             for (int i = 0; i < forbidden.Length; i++)
             {
                 Assert.DoesNotContain(forbidden[i], body);
             }
-            Assert.Contains("SoulShockRules.DamagePct(", body);
-            Assert.Contains("SoulShockRules.FixedDamagePerRound(", body);
+            Assert.Contains("SoulShockRules.DamageRatio(", body);
+            Assert.Contains("SoulShockRules.PerRoundDamage(", body);
             Assert.Contains("SoulShockRules.RoundCount", body);
             Assert.Contains("SkillForgeIntegralRules.SlotCap(", body);
-            // 审核 N4：fatal 必须直接按 Tier2MaxRatio 单源判（不再只靠「4 轮合计 ≥ 100%」间接推）
+            // 审核 N4（M3 已裁决保留，不得以改靶为名删）：fatal 直接按 Tier2MaxRatio 单源判（O-4(c) 判据未改）
             Assert.Contains("ratio > SoulShockRules.Tier2MaxRatio", body);
         }
 

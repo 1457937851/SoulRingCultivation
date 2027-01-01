@@ -502,27 +502,27 @@ namespace DouluoDalu
             float statusLightningRes = ledger != null ? ledger.GetStat(StatusStat.LightningResPct, now, caps) : 0f;
             float statusPoisonRes = ledger != null ? ledger.GetStat(StatusStat.PoisonResPct, now, caps) : 0f;
 
-            // 2. 8 系分类抗性（词缀 + 被动 + 魂骨 + 状态全部相加后统一受 ResCap 封顶）
-            d.Blunt *= 1f - Math.Min(capFrac, Math.Max(0f, (p.ResBluntPct + statusPhysRes) / 100f));
-            d.Slash *= 1f - Math.Min(capFrac, Math.Max(0f, (p.ResSlashPct + statusPhysRes) / 100f));
-            d.Pierce *= 1f - Math.Min(capFrac, Math.Max(0f, (p.ResPiercePct + statusPhysRes) / 100f));
-            d.Chop *= 1f - Math.Min(capFrac, Math.Max(0f, (p.ResChopPct + statusPhysRes) / 100f));
-
-            d.Fire *= 1f - Math.Min(capFrac, Math.Max(0f, (p.ResFirePct + statusElemRes + statusFireRes) / 100f));
-            d.Frost *= 1f - Math.Min(capFrac, Math.Max(0f, (p.ResFrostPct + statusElemRes + statusFrostRes) / 100f));
-            d.Lightning *= 1f - Math.Min(capFrac, Math.Max(0f, (p.ResLightningPct + statusElemRes + statusLightningRes) / 100f));
-            d.Poison *= 1f - Math.Min(capFrac, Math.Max(0f, (p.ResPoisonPct + statusElemRes + statusPoisonRes) / 100f));
-
-            // 3. 全抗（被动 + 魂骨 + 状态全抗总和，受 ResCap 封顶）
+            // 2. 8 系分类抗性（词缀 + 被动 + 魂骨 + 状态 + **全抗**，同层相加后统一受 ResCap 封顶）
+            //    全抗并入八系同层相加（2026-12-30 尘拍板）：旧口径把全抗另乘一层 (1-全抗) ⇒ 单系 60% + 全抗 30%
+            //    实际免伤 1-(1-0.6)(1-0.3)=72%（超过 60% 上限）；现口径 8 系各系 = 单系通道 + 物理/元素通道 + 全抗，
+            //    一起相加后只吃一道 capFrac 封顶（60% / 70%），上限是硬顶而非「每层各封一次」。
+            //    resAllTotal = 魂骨全抗（profile.PassiveOrBoneResAllPct）+ 账本全抗（被动/状态，GetStat 自带本系封顶）。
             float statusResAll = ledger != null ? ledger.GetStat(StatusStat.ResAllPct, now, caps) : 0f;
-            float totalResAllFrac = Math.Min(capFrac, Math.Max(0f, (p.PassiveOrBoneResAllPct + statusResAll) / 100f));
-            if (totalResAllFrac > 0f)
-            {
-                d.ScaleAll(1f - totalResAllFrac);
-            }
+            float resAllTotal = p.PassiveOrBoneResAllPct + statusResAll;
 
-            // 3.5 真身减伤独立乘区（工单 06 切片 C）：在抗性之后、格挡之前，乘 (1 - min(DamageTakenPct, cap)/100)。
-            // 与 ResAllPct 独立不混算，不受抗性 60% 封顶（真身期 ≤30%，消费端 cap 50%）。
+            d.Blunt *= 1f - Math.Min(capFrac, Math.Max(0f, (p.ResBluntPct + statusPhysRes + resAllTotal) / 100f));
+            d.Slash *= 1f - Math.Min(capFrac, Math.Max(0f, (p.ResSlashPct + statusPhysRes + resAllTotal) / 100f));
+            d.Pierce *= 1f - Math.Min(capFrac, Math.Max(0f, (p.ResPiercePct + statusPhysRes + resAllTotal) / 100f));
+            d.Chop *= 1f - Math.Min(capFrac, Math.Max(0f, (p.ResChopPct + statusPhysRes + resAllTotal) / 100f));
+
+            d.Fire *= 1f - Math.Min(capFrac, Math.Max(0f, (p.ResFirePct + statusElemRes + statusFireRes + resAllTotal) / 100f));
+            d.Frost *= 1f - Math.Min(capFrac, Math.Max(0f, (p.ResFrostPct + statusElemRes + statusFrostRes + resAllTotal) / 100f));
+            d.Lightning *= 1f - Math.Min(capFrac, Math.Max(0f, (p.ResLightningPct + statusElemRes + statusLightningRes + resAllTotal) / 100f));
+            d.Poison *= 1f - Math.Min(capFrac, Math.Max(0f, (p.ResPoisonPct + statusElemRes + statusPoisonRes + resAllTotal) / 100f));
+
+            // 3. 真身减伤独立乘区（工单 06 切片 C）：在抗性之后、格挡之前，乘 (1 - min(DamageTakenPct, cap)/100)。
+            // 与抗性（含已并入八系的全抗）独立不混算，不受抗性 60% 封顶（真身期 ≤30%，消费端 cap 50%）。
+            // （原步骤 3「全抗独立乘区」已并入步骤 2 同层相加，步骤号顺延。）
             float damageTakenPct = ledger != null ? ledger.GetStat(StatusStat.DamageTakenPct, now) : 0f;
             if (damageTakenPct > 0f)
             {

@@ -323,7 +323,7 @@ namespace DouluoDalu.Tests
             string shell = SourceLockKit.ExtractMethodBody(coop, "private static void RPC_SkillFxEvent(");
             Assert.Equal(0, CountOf(shell, "catch"));
             // 配置迁移版本实读当前值兜底钉住，防顺手 bump（2026-12-22 v12 批已按计划升到 12）
-            Assert.Equal(12, ConfigDefaultMigrationRules.CurrentDefaultsVersion);
+            Assert.Equal(13, ConfigDefaultMigrationRules.CurrentDefaultsVersion);
         }
 
         // ==========================================================================================

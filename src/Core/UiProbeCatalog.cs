@@ -522,7 +522,7 @@ namespace DouluoDalu
             AddFamily(list, "arrow.slot{i}", "charsheet", UiProbeCategory.RealSlot, "A", ExpectEnabled,
                       CountFromArrowSlots, FoodQuickbarRules.ArrowSlotCount, false, 1, false, "src/CraftingTabArrowQuickbarView.cs:67");
             AddFamily(list, "stats.detailtab{i}", "charsheet", UiProbeCategory.RealTab, "A", ExpectTabSelected,
-                      CountFromDetailTabs, StatsDetailTabCount, false, 0, true, "src/CraftingTabStatsView.cs:151");
+                      CountFromDetailTabs, StatsDetailTabCount, false, 0, true, "src/CraftingTabStatsView.cs:164");
 
             // ---------------- E 区 技能页换位槽（9 固定） ----------------
             AddFamily(list, "skills.slot{i}", "charsheet", UiProbeCategory.PointerClickSlot, "B+C", ExpectClickHandler,

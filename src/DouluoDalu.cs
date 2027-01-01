@@ -748,7 +748,7 @@ namespace DouluoDalu
             CfgEnabled = BindRule("常规", "总开关", true, "总开关");
             // 内部记账键：BepInEx 不会覆盖老 cfg 的旧值，所以这份版本号决定是否要跑一次性迁移（见 MigrateLegacyConfigDefaults）
             CfgBalanceDefaultsVersion = BindLocal("常规", "默认值迁移版本", 0,
-                "内部记账：一次性默认值迁移版本（12 = 已按当前默认值评估过）。一般无需手动修改；改回 0 会在下次启动时重新评估一遍");
+                "内部记账：一次性默认值迁移版本（13 = 已按当前默认值评估过）。一般无需手动修改；改回 0 会在下次启动时重新评估一遍");
             CfgMaxLevel = BindRule("成长", "魂力等级上限", 99, "魂力等级上限（1-99）");
             CfgRankTitles = BindRule("等阶", "各阶称号", string.Join(",", SoulProgression.DefaultTitles),
                 "各阶称号表（从高到低，逗号分隔；末项 = 未达最低阈值时的兜底称号）");
@@ -1327,7 +1327,7 @@ namespace DouluoDalu
             migrated += MigrateDefault(ConfigDefaultMigrationRules.AffixTiers, CfgAffixTiers, storedVersion);
             migrated += MigrateDefault(ConfigDefaultMigrationRules.AffixMax, CfgAffixMax, storedVersion);
             // 第 7 版（需求 truebody-v1 §B1/E6）：真身默认时长 25 -> 300。
-            // 为什么这行不能漏（T4-a R1 致命项）：下面会**无条件**写 CfgBalanceDefaultsVersion = CurrentDefaultsVersion（现 12），
+            // 为什么这行不能漏（T4-a R1 致命项）：下面会**无条件**写 CfgBalanceDefaultsVersion = CurrentDefaultsVersion（现 13），
             // 此后 ShouldMigrate(9) 恒 false ⇒ 漏接的规则对整个生命周期**永久失效**，补接线也只能再升一版。
             // 接线面由此受 xUnit 源码锁（ConfigDefaultMigrationRulesTests.HostWiring_EveryRuleInTheTableIsActuallyMigrated）盯死：
             // 规则表里每一条都必须在 MigrateLegacyConfigDefaults 里有且只有一行 MigrateDefault 接线。
@@ -1369,11 +1369,17 @@ namespace DouluoDalu
             migrated += MigrateDefault(ConfigDefaultMigrationRules.IntegralDenomPhysResPct, SkillGovernanceConfig.IntegralDenominatorEntry("phys_res_pct"), storedVersion);
             migrated += MigrateDefault(ConfigDefaultMigrationRules.IntegralDenomCritChancePct, SkillGovernanceConfig.IntegralDenominatorEntry("crit_chance_pct"), storedVersion);
             migrated += MigrateDefault(ConfigDefaultMigrationRules.IntegralDenomAttackSpeedPct, SkillGovernanceConfig.IntegralDenominatorEntry("attack_speed_pct"), storedVersion);
+            // 第 13 版（mp-client-restrict-relax，2026-12-31 尘拍板）：客机限制放宽批 3 个 Int 默认值
+            // （召唤合计上限 6→8、每玩家实体合计 16→24、传送请求速率每10秒 3→8）。
+            // 同既有口径：只有仍恰好等于旧出厂值的条目才迁（玩家自定义过的一律不动）。
+            migrated += MigrateDefault(ConfigDefaultMigrationRules.SummonsPerPlayerV13, SkillGovernanceConfig.CfgMaxSummonsPerPlayer, storedVersion);
+            migrated += MigrateDefault(ConfigDefaultMigrationRules.MaxEntityTotalV13, SkillGovernanceConfig.CfgMaxEntityTotal, storedVersion);
+            migrated += MigrateDefault(ConfigDefaultMigrationRules.TeleportRequestsPerWindowV13, SkillGovernanceConfig.CfgTeleportRequestsPerWindow, storedVersion);
 
             // 一项都没迁移也要写版本号：否则玩家之后手动把某个键调回旧默认值，会在下次启动时被当成遗留出厂值改写
             CfgBalanceDefaultsVersion.Value = ConfigDefaultMigrationRules.CurrentDefaultsVersion;
             // N3：这里不再中间落盘，版本号与迁移结果统一由 BindConfigEntries 尾部 Config.Save() 一次性写盘。
-            // 分母用 DistinctKeyCount（不同 cfg 键数 = 36）而不是 RuleCount（规则条数 = 46）：
+            // 分母用 DistinctKeyCount（不同 cfg 键数 = 39）而不是 RuleCount（规则条数 = 49）：
             // 极北同键两条规则（DeepNorth / DeepNorthV4）的旧串互斥，单次启动最多只命中一条，
             // 用规则条数当分母会永远差一个 1、看起来像漏了项（T4-a R1 台账修正）。
             Log.LogInfo("[Config] 默认值迁移版本 " + storedVersion + " -> " + ConfigDefaultMigrationRules.CurrentDefaultsVersion
@@ -2114,8 +2120,12 @@ namespace DouluoDalu
                     // 越级首次预警：只弹红字警告，不扣血、不挂占用锁
                     {
                         int targetSlot = Mathf.Clamp(soul.RingsAbsorbed + 1, 1, SkillSlotRules.MaxSlots);
+                        // 每轮真伤 = H(槽位) × f(R)，R = 年份 ÷ 正常槽位上限（不含体质）——按新公式现算，供玩家估量
+                        float warnBaseCap = DouluoPlugin.CapForSlot(targetSlot);
+                        float warnPerRound = SoulShockRules.PerRoundDamage(year, warnBaseCap, targetSlot);
                         ShowMsg("<color=#FF3B30>⚠ 越级强吸警告：该魂环超过第 " + targetSlot + " 环上限 "
-                            + cap.ToString("0") + " 年，强行吸收将触发 4 轮灵魂震荡（每轮真实伤害、无视护甲）！"
+                            + cap.ToString("0") + " 年，强行吸收将触发 4 轮灵魂震荡（每轮真实伤害、无视护甲，每轮约 "
+                            + warnPerRound.ToString("0.#") + " 点真伤）！"
                             + "3 秒内再按一次吸收键确认，过期需重新警告</color>");
                     }
                     break;
@@ -2538,6 +2548,20 @@ namespace DouluoDalu
         public bool WasLegacyReset;
         public string SchemaWarning = "";
 
+        // mp-fix-world-mutation-sync（issue 03 方案甲）：最近一次 AddExp 的实发经验额（未消费前累积）。
+        // 消费方＝WorldMutationRuntime.OnClientCommit（传给 DeriveIntents 作为 OpAddExp.xpAmount）；
+        // AddExp 尾部与 ApplyLoadResult 双重兜底清零（未同步/只读/回滚不残留）。
+        private float _pendingExpGrant;
+
+        public float PendingExpGrant { get { return _pendingExpGrant; } }
+
+        public float ConsumePendingExpGrant()
+        {
+            float v = _pendingExpGrant;
+            _pendingExpGrant = 0f;
+            return v;
+        }
+
         public string SoulName
         {
             get { return SoulModels.ResolveSoulName(SoulId, SoulCategory, ModelTier, "未觉醒"); }
@@ -2907,6 +2931,7 @@ namespace DouluoDalu
                 }
 
                 SchemaLoadResult loadResult = null;
+                bool hydratedFromSnapshot = false;
                 if (WorldProfileStore.IsInitialized && WorldProfileStore.IsServerProcess)
                 {
                     // 服务器进程（单人 / 联机房主 / 专用服）：档案从世界档案条目读；角色侧只做一次性老档清理。
@@ -3060,8 +3085,20 @@ namespace DouluoDalu
                 {
                     // 客机（B4 过渡：B5 接入 DdWorldProfileSync 后以服务器权威值覆盖；收到 ok 回执前不清理角色侧）。
                     // 客机本会话的写点走 WorldProfileRuntime.Commit 客机乐观副本（不写角色侧文件）。
+                    // bug 01：客机在会话已同步后 Player 对象会被原版重建（死亡复活），而角色侧魂键已被
+                    // PurgeClientCharacterSide 清掉 ⇒ 读源改用会话权威快照（房主确认过的状态）回灌；未同步前仍读角色侧。
+                    IDictionary<string, string> clientSoulSource = p.m_customData;
+                    if (WorldMutationRuntime.IsSynced && WorldMutationRuntime.HasAuthoritative)
+                    {
+                        clientSoulSource = WorldMutationRuntime.AuthoritativeSoulSnapshot();
+                        hydratedFromSnapshot = true;
+                        if (DouluoPlugin.Log != null)
+                        {
+                            DouluoPlugin.Log.LogInfo("[Soul] client soul rebuilt from session authoritative snapshot keys=" + clientSoulSource.Count);
+                        }
+                    }
                     loadResult = SchemaMigrator.LoadAndMigrate(
-                        p.m_customData,
+                        clientSoulSource,
                         SoulSaveCodec.CurrentSchemaVersion,
                         SchemaMigrator.DefaultMigrations,
                         null,
@@ -3071,6 +3108,9 @@ namespace DouluoDalu
                 }
 
                 ApplyLoadResult(s, loadResult, persistCd);
+                // bug 01（M-A1）：回灌后立即对齐观测基线（必须在任何可能触发 Save() 的语句之前：W14 重 roll /
+                // NormalizeLearned / PruneOrphansAndSave），防「已 Save 未 ack」窗口派反向删除意图。
+                if (hydratedFromSnapshot) WorldMutationRuntime.MarkObservedFromClientSoul(s);
 
                 // 世界档案 fail-closed 只读优先级最高（ApplyLoadResult 可能按档案内容复位 IsReadOnly）
                 if (WorldProfileRuntime.IsReadOnly)
@@ -3190,6 +3230,7 @@ namespace DouluoDalu
             s.RefreshAffixBonus();
             s.RefreshBoneBonus();
             s.Spirit = Mathf.Max(0f, data.Spirit);
+            s._pendingExpGrant = 0f;
         }
 
         internal static SoulState CreateProbeFromLoadResult(SchemaLoadResult loadResult)
@@ -3588,9 +3629,11 @@ namespace DouluoDalu
         public void AddExp(float amount)
         {
             if (IsReadOnly || amount <= 0f) return;
+            _pendingExpGrant += amount;
             Exp += amount;
             CheckLevelUp();
             Save();
+            _pendingExpGrant = 0f;
             // 经验浮字（尘 2026-12-19 拍板）：本地玩家头顶金色「经验+总金额」，仅本机可见（不广播）。
             DdXpFloatFx.ShowXp(player, amount);
         }

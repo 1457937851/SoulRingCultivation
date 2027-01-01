@@ -373,6 +373,11 @@ namespace DouluoDalu.Tests
             Assert.Equal("fire", TrueBodyDamageSplitRules.Resolve(Row("S07#5 Fader_Flamebreath").Vector(), 500f, "fire").MainType);
             Assert.Equal("pierce", TrueBodyDamageSplitRules.Resolve(Row("S06#2 SeekerQueen_Bite").Vector(), 500f, "pierce").MainType);
             Assert.Equal("lightning", TrueBodyDamageSplitRules.Resolve(Row("S01#1 Eikthyr_charge").Vector(), 500f, "pierce").MainType);
+            // Q25（元素优先于物理）：S06#4 blunt=40 == poison=40 平手 ⇒ 主伤标签 poison（份额仍 20/20）
+            var spit = TrueBodyDamageSplitRules.Resolve(Row("S06#4 SeekerQueen_Spit").Vector(), 500f, "blunt");
+            Assert.Equal("poison", spit.MainType);
+            Assert.Equal(250f, spit.Damage.Blunt, 2);
+            Assert.Equal(250f, spit.Damage.Poison, 2);
             var beam = TrueBodyDamageSplitRules.Resolve(Row("S05#0 GoblinKing_Beam").Vector(), 600f, "fire");
             Assert.Equal("fire", beam.MainType);
             Assert.Equal(600f * 20f / 60f, beam.Damage.Lightning, 2);

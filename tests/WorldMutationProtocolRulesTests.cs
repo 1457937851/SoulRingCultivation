@@ -113,7 +113,7 @@ namespace DouluoDalu.Tests
             Assert.True(WorldMutationRateLimit.IsWeakOp(WorldMutationOps.OpSetSpirit));
             Assert.True(WorldMutationRateLimit.IsWeakOp(WorldMutationOps.OpClearCooldowns));
             Assert.False(WorldMutationRateLimit.IsWeakOp(WorldMutationOps.OpAddExp));
-            Assert.Equal(3, WorldMutationRateLimit.RateLimitPerWindow);
+            Assert.Equal(40, WorldMutationRateLimit.RateLimitPerWindow);
             Assert.Equal(10f, WorldMutationRateLimit.RateLimitWindowSeconds);
         }
 
@@ -151,8 +151,9 @@ namespace DouluoDalu.Tests
             t.TryAdd(1L, WorldMutationOps.OpAddExp, "{}", false, 100f, out err);
             t.TryAdd(2L, WorldMutationOps.OpSetSpirit, "{}", true, 102f, out err);
             var expired = new List<WorldMutationPendingEntry>();
-            Assert.Equal(0, t.Expire(104.99f, WorldMutationClientRules.TimeoutSeconds, expired));
-            Assert.Equal(1, t.Expire(105f, WorldMutationClientRules.TimeoutSeconds, expired));
+            // [规格同步 · mp-client-restrict-relax R3] 超时 5f→12f：边界改为按常量现算（不是放宽，仍钉边界精确）
+            Assert.Equal(0, t.Expire(100f + WorldMutationClientRules.TimeoutSeconds - 0.01f, WorldMutationClientRules.TimeoutSeconds, expired));
+            Assert.Equal(1, t.Expire(100f + WorldMutationClientRules.TimeoutSeconds, WorldMutationClientRules.TimeoutSeconds, expired));
             Assert.Equal(1L, expired[0].RequestId);
             Assert.Equal(1, t.Count);
             expired.Clear();
@@ -160,8 +161,10 @@ namespace DouluoDalu.Tests
             Assert.Equal(1, t.Expire(107f, 5f, expired));
             Assert.Equal(2L, expired[0].RequestId);
             Assert.True(expired[0].Weak);
-            Assert.Equal(5f, WorldMutationClientRules.TimeoutSeconds);
-            Assert.Equal(3, WorldMutationClientRules.MaxConsecutiveFailures);
+            // [规格同步 · mp-client-restrict-relax R1/R3] 按拍板同步（不是放宽）：超时 5→12、连续失败阈值 3→6
+            Assert.Equal(12f, WorldMutationClientRules.TimeoutSeconds);
+            Assert.Equal(6, WorldMutationClientRules.MaxConsecutiveFailures);
+            Assert.Equal(12f, WorldMutationPendingTable.TimeoutSeconds);
         }
 
         [Fact]
@@ -179,10 +182,14 @@ namespace DouluoDalu.Tests
             Assert.False(WorldMutationClientRules.ShouldRollback(true));
             Assert.True(WorldMutationClientRules.ShouldCountFailure(false));
             Assert.False(WorldMutationClientRules.ShouldCountFailure(true));
+            // [规格同步 · mp-client-restrict-relax R1] 按拍板同步（不是放宽）：阈值 3→6
             Assert.False(WorldMutationClientRules.ReachesChannelReadOnly(1));
             Assert.False(WorldMutationClientRules.ReachesChannelReadOnly(2));
-            Assert.True(WorldMutationClientRules.ReachesChannelReadOnly(3));
-            Assert.True(WorldMutationClientRules.ReachesChannelReadOnly(4));
+            Assert.False(WorldMutationClientRules.ReachesChannelReadOnly(3));
+            Assert.False(WorldMutationClientRules.ReachesChannelReadOnly(4));
+            Assert.False(WorldMutationClientRules.ReachesChannelReadOnly(5));
+            Assert.True(WorldMutationClientRules.ReachesChannelReadOnly(6));
+            Assert.True(WorldMutationClientRules.ReachesChannelReadOnly(7));
             Assert.Contains("同步失败", WorldMutationClientRules.SyncRejectedPromptZh(WorldMutationErrorCode.ProfileReadOnly, ""));
             Assert.Equal("world_mutate_reject", WorldMutationClientRules.AuditOpMutateReject);
             Assert.Equal("world_mutate_channel_readonly", WorldMutationClientRules.AuditOpChannelReadOnly);
@@ -207,6 +214,188 @@ namespace DouluoDalu.Tests
             Assert.Equal("SkillIdTaken", WorldLibraryCollisionRules.CodeSkillIdTaken);
             Assert.Equal(8, SkillForgeCopyAsCustom.ShortCodeLength);
             Assert.Equal(64, SkillForgeCopyAsCustom.MaxSkillIdLength);
+        }
+
+        // ---------------- mp-fix-world-mutation-sync（issue 03/04）：实发经验额 + 合并/限速/退避 ----------------
+
+        [Fact]
+        public void Diff_AddExp_ThreeArg_UsesXpGranted_NotResidualExpDelta()
+        {
+            var before = new SoulSaveData { Level = 1, Exp = 0f, SoulId = "W01", SoulCategory = "weapon" };
+            int lv = 1;
+            float ex = 100000f;
+            SoulProgression.ApplyXp(99, 0, ref lv, ref ex, null);
+            var after = new SoulSaveData { Level = lv, Exp = ex, SoulId = "W01", SoulCategory = "weapon" };
+            Assert.Equal(10, lv);
+
+            WorldMutationIntent add = FindIntent(WorldMutationDiffRules.DeriveIntents(before, after, 100000f), WorldMutationOps.OpAddExp);
+            Assert.NotNull(add);
+            Assert.Equal("100000", add.Param["xpAmount"]);
+            Assert.Single(WorldMutationDiffRules.DeriveIntents(before, after, 100000f));
+
+            // 反例锚：旧 2 参差量口径只发残留 Exp 差（跨级被算小 → 房主重算后等级远低于客机）
+            WorldMutationIntent legacy = FindIntent(WorldMutationDiffRules.DeriveIntents(before, after), WorldMutationOps.OpAddExp);
+            Assert.NotNull(legacy);
+            Assert.NotEqual("100000", legacy.Param["xpAmount"]);
+        }
+
+        [Fact]
+        public void Diff_AddExp_ThreeArg_HostRecompute_MatchesClient_OldPathDiverges()
+        {
+            var before = new SoulSaveData { Level = 1, Exp = 0f, SoulId = "W01", SoulCategory = "weapon" };
+            int lv = 1;
+            float ex = 100000f;
+            SoulProgression.ApplyXp(99, 0, ref lv, ref ex, null);
+            var after = new SoulSaveData { Level = lv, Exp = ex, SoulId = "W01", SoulCategory = "weapon" };
+            WorldMutationIntent add = FindIntent(WorldMutationDiffRules.DeriveIntents(before, after, 100000f), WorldMutationOps.OpAddExp);
+            Assert.NotNull(add);
+            var hostCopy = new SoulSaveData { Level = 1, Exp = 0f, SoulId = "W01", SoulCategory = "weapon" };
+            WorldMutationResult r = WorldMutationRules.Apply(hostCopy, WorldMutationOps.OpAddExp, Map("xpAmount", add.Param["xpAmount"]), new WorldMutationLimits());
+            Assert.True(r.Ok, r.ErrorZh);
+            Assert.Equal(after.Level, hostCopy.Level);
+            Assert.True(Math.Abs(after.Exp - hostCopy.Exp) < 0.01f);
+
+            // 反例锚：旧口径 1144 ⇒ 房主落更低等级（本用例能抓到旧 bug）
+            var hostOld = new SoulSaveData { Level = 1, Exp = 0f, SoulId = "W01", SoulCategory = "weapon" };
+            WorldMutationResult rOld = WorldMutationRules.Apply(hostOld, WorldMutationOps.OpAddExp, Map("xpAmount", "1144"), new WorldMutationLimits());
+            Assert.True(rOld.Ok, rOld.ErrorZh);
+            Assert.True(hostOld.Level < after.Level);
+        }
+
+        [Fact]
+        public void Diff_AddExp_ThreeArg_ClampsToMaxGrantXp_And_CappedNoOp_And_ZeroGrant()
+        {
+            var before = new SoulSaveData { Level = 1, Exp = 0f, SoulId = "W01", SoulCategory = "weapon" };
+            int lv = 1;
+            float ex = 100000f;
+            SoulProgression.ApplyXp(99, 0, ref lv, ref ex, null);
+            var after = new SoulSaveData { Level = lv, Exp = ex, SoulId = "W01", SoulCategory = "weapon" };
+
+            WorldMutationIntent clamped = FindIntent(WorldMutationDiffRules.DeriveIntents(before, after, 100000000f), WorldMutationOps.OpAddExp);
+            Assert.NotNull(clamped);
+            Assert.Equal("10000000", clamped.Param["xpAmount"]);
+            Assert.Equal(AdminPanelRules.MaxGrantXp, 10000000);
+
+            // 满级封顶后再加（before == after）⇒ xpGranted>0 也不发
+            var capped = new SoulSaveData { Level = 10, Exp = SoulProgression.Need(10), SoulId = "W01", SoulCategory = "weapon" };
+            Assert.Empty(WorldMutationDiffRules.DeriveIntents(capped, capped, 100000f));
+
+            // xpGranted=0 且 delta 为负（非 AddExp 路径，如降级/清环）⇒ 不发 OpAddExp
+            var beforeNeg = new SoulSaveData { Level = 10, Exp = 500f, SoulId = "W01", SoulCategory = "weapon" };
+            var afterNeg = new SoulSaveData { Level = 4, Exp = 100f, SoulId = "W01", SoulCategory = "weapon" };
+            Assert.Null(FindIntent(WorldMutationDiffRules.DeriveIntents(beforeNeg, afterNeg, 0f), WorldMutationOps.OpAddExp));
+        }
+
+        [Fact]
+        public void MergeRules_StrongQueue_CoalescesMasteryAndAddExp_PreservesOrder_PushFront()
+        {
+            var q = new WorldMutationStrongQueue();
+            string[] masteries = new[] { "0.02", "0.04", "0.06", "0.08", "0.1" };
+            for (int i = 0; i < masteries.Length; i++)
+            {
+                q.Enqueue(new WorldMutationIntent
+                {
+                    OpCode = WorldMutationOps.OpSetMastery,
+                    Param = Map("mastery", masteries[i])
+                });
+            }
+            Assert.Equal(1, q.Count);
+            WorldMutationIntent m = q.Dequeue();
+            Assert.Equal("0.1", m.Param["mastery"]);
+            Assert.Equal(0, q.Count);
+
+            q.Enqueue(new WorldMutationIntent { OpCode = WorldMutationOps.OpAddExp, Param = Map("xpAmount", "10") });
+            q.Enqueue(new WorldMutationIntent { OpCode = WorldMutationOps.OpAddExp, Param = Map("xpAmount", "20") });
+            q.Enqueue(new WorldMutationIntent { OpCode = WorldMutationOps.OpAddExp, Param = Map("xpAmount", "30") });
+            Assert.Equal(1, q.Count);
+            Assert.Equal("60", q.Dequeue().Param["xpAmount"]);
+
+            q.Enqueue(new WorldMutationIntent { OpCode = WorldMutationOps.OpAddExp, Param = Map("xpAmount", "9999999") });
+            q.Enqueue(new WorldMutationIntent { OpCode = WorldMutationOps.OpAddExp, Param = Map("xpAmount", "9999999") });
+            Assert.Equal("10000000", q.Dequeue().Param["xpAmount"]);
+
+            // 异 op 不合并、FIFO 顺序保持（先加经验后吸环不可乱序）
+            q.Enqueue(new WorldMutationIntent { OpCode = WorldMutationOps.OpAddExp, Param = Map("xpAmount", "5") });
+            q.Enqueue(new WorldMutationIntent { OpCode = WorldMutationOps.OpSetMastery, Param = Map("mastery", "0.3") });
+            q.Enqueue(new WorldMutationIntent { OpCode = WorldMutationOps.OpAbsorbRing, Param = Map("year", "400", "slot", "1") });
+            Assert.Equal(3, q.Count);
+            Assert.Equal(WorldMutationOps.OpAddExp, q.Dequeue().OpCode);
+            Assert.Equal(WorldMutationOps.OpSetMastery, q.Dequeue().OpCode);
+            Assert.Equal(WorldMutationOps.OpAbsorbRing, q.Dequeue().OpCode);
+            Assert.Equal(0, q.Count);
+            Assert.Null(q.Dequeue());
+
+            // PushFront（RateLimited 退避重发插回队首，不参与合并）
+            q.Enqueue(new WorldMutationIntent { OpCode = WorldMutationOps.OpAddExp, Param = Map("xpAmount", "1") });
+            q.PushFront(new WorldMutationIntent { OpCode = WorldMutationOps.OpSetMastery, Param = Map("mastery", "0.5") });
+            q.PushFront(new WorldMutationIntent { OpCode = WorldMutationOps.OpAddExp, Param = Map("xpAmount", "2") });
+            Assert.Equal(3, q.Count);
+            WorldMutationIntent head = q.Dequeue();
+            Assert.Equal(WorldMutationOps.OpAddExp, head.OpCode);
+            Assert.Equal("2", head.Param["xpAmount"]);
+            Assert.Equal(WorldMutationOps.OpSetMastery, q.Dequeue().OpCode);
+            Assert.Equal("1", q.Dequeue().Param["xpAmount"]);
+
+            q.Enqueue(new WorldMutationIntent { OpCode = WorldMutationOps.OpAddExp, Param = Map("xpAmount", "7") });
+            q.Clear();
+            Assert.Equal(0, q.Count);
+
+            // Weak 不一致不合并；未知 op 不合并
+            Assert.False(WorldMutationMergeRules.TryMerge(
+                new WorldMutationIntent { OpCode = WorldMutationOps.OpSetMastery, Weak = false, Param = Map("mastery", "0.1") },
+                new WorldMutationIntent { OpCode = WorldMutationOps.OpSetMastery, Weak = true, Param = Map("mastery", "0.2") }));
+            Assert.False(WorldMutationMergeRules.TryMerge(null, null));
+        }
+
+        [Fact]
+        public void RateLimit_Quota40_AdmitsCompliantBurst20_Rejects41st_OldQuota3WouldBlock()
+        {
+            var w = new SkillRateLimitWindow();
+            int admitted = 0;
+            for (int i = 0; i < 40; i++)
+            {
+                if (SkillRateLimitRules.Admit(ref w, 100f, WorldMutationRateLimit.RateLimitPerWindow, WorldMutationRateLimit.RateLimitWindowSeconds)) admitted++;
+            }
+            Assert.Equal(40, admitted);
+            Assert.False(SkillRateLimitRules.Admit(ref w, 100f, WorldMutationRateLimit.RateLimitPerWindow, WorldMutationRateLimit.RateLimitWindowSeconds));
+
+            // 合规客机硬上限：10 秒内每 0.5 秒一条 = 20 条 ⇒ 全放行（20 < 40，2× 余量）
+            var w2 = new SkillRateLimitWindow();
+            int ok20 = 0;
+            for (int i = 0; i < 20; i++)
+            {
+                float t = 100f + i * WorldMutationClientRules.StrongMinSendIntervalSeconds;
+                if (SkillRateLimitRules.Admit(ref w2, t, WorldMutationRateLimit.RateLimitPerWindow, WorldMutationRateLimit.RateLimitWindowSeconds)) ok20++;
+            }
+            Assert.Equal(20, ok20);
+            Assert.Equal(20, (int)(WorldMutationRateLimit.RateLimitWindowSeconds / WorldMutationClientRules.StrongMinSendIntervalSeconds));
+
+            // 反例锚：旧 3 条/10 秒口径下，同样 20 条在第 4 条就被拒
+            var w3 = new SkillRateLimitWindow();
+            int okOld = 0;
+            for (int i = 0; i < 20; i++)
+            {
+                float t = 100f + i * WorldMutationClientRules.StrongMinSendIntervalSeconds;
+                if (SkillRateLimitRules.Admit(ref w3, t, 3, WorldMutationRateLimit.RateLimitWindowSeconds)) okOld++;
+            }
+            Assert.Equal(3, okOld);
+        }
+
+        [Fact]
+        public void RateLimited_BackoffPolicy_ConstantsAndTruthTable()
+        {
+            Assert.Equal(40, WorldMutationRateLimit.RateLimitPerWindow);
+            Assert.Equal(10f, WorldMutationRateLimit.RateLimitWindowSeconds);
+            Assert.Equal(6, WorldMutationClientRules.MaxRateLimitRetries);
+            Assert.Equal(2.5f, WorldMutationClientRules.RateLimitedRetryDelaySeconds);
+            Assert.Equal(0.5f, WorldMutationClientRules.StrongMinSendIntervalSeconds);
+            // 不变式：退避总额（6×2.5=15s）必须大于 1 个限速窗口（10s）
+            Assert.True(WorldMutationClientRules.MaxRateLimitRetries * WorldMutationClientRules.RateLimitedRetryDelaySeconds > WorldMutationRateLimit.RateLimitWindowSeconds);
+            for (int r = 0; r < WorldMutationClientRules.MaxRateLimitRetries; r++)
+                Assert.True(WorldMutationClientRules.ShouldDeferRateLimit(WorldMutationErrorCode.RateLimited, r));
+            Assert.False(WorldMutationClientRules.ShouldDeferRateLimit(WorldMutationErrorCode.RateLimited, WorldMutationClientRules.MaxRateLimitRetries));
+            Assert.False(WorldMutationClientRules.ShouldDeferRateLimit(WorldMutationErrorCode.ParamInvalid, 0));
+            Assert.False(WorldMutationClientRules.ShouldDeferRateLimit(WorldMutationErrorCode.None, 0));
         }
 
         private static WorldMutationIntent FindIntent(List<WorldMutationIntent> list, int opCode)

@@ -5,17 +5,9 @@
       "Empty": 8,
       "Silent": 2
     },
-    "src/BeastForm.cs": {
-      "Empty": 1,
-      "Silent": 0
-    },
-    "src/BeastMorph.cs": {
-      "Empty": 0,
-      "Silent": 1
-    },
     "src/ConsoleCommands.cs": {
-      "Empty": 17,
-      "Silent": 11
+      "Empty": 14,
+      "Silent": 0
     },
     "src/Core/Localization.cs": {
       "Empty": 0,
@@ -38,16 +30,12 @@
       "Silent": 1
     },
     "src/MonsterYear.cs": {
-      "Empty": 6,
+      "Empty": 5,
       "Silent": 1
     },
     "src/ProcAssets.cs": {
       "Empty": 8,
       "Silent": 2
-    },
-    "src/SkillChannelRoot.cs": {
-      "Empty": 0,
-      "Silent": 1
     },
     "src/SkillChoreography.cs": {
       "Empty": 8,
@@ -63,7 +51,7 @@
     },
     "src/SkillSystem.cs": {
       "Empty": 18,
-      "Silent": 3
+      "Silent": 0
     },
     "src/SoulBone.cs": {
       "Empty": 1,
@@ -75,7 +63,7 @@
     },
     "src/SoundBrowser.cs": {
       "Empty": 6,
-      "Silent": 3
+      "Silent": 2
     }
   }
 }

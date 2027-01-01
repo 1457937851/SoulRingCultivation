@@ -37,11 +37,14 @@ namespace DouluoDalu
     //   第 12 版 = 魂技工坊积分再平衡 6 键（治理-积分额度.integral_basic_score 20->8、
     //            .integral_normal_year_base 3.4->6.5；治理-积分分母 res_all_pct 40->16、phys_res_pct 40->16、
     //            crit_chance_pct 10->20、attack_speed_pct 40->20；2026-12-22 尘拍板）
+    //   第 13 版 = 客机限制放宽批 3 个 Int 默认值（mp-client-restrict-relax，2026-12-31 尘拍板）：
+    //            治理-参数钳制.召唤合计上限 6->8、治理-性能预算.每玩家实体合计 16->24、
+    //            治理-传送钳制.请求速率每10秒 3->8
     // 这样从 v2 升到 v3 的 cfg 不会重复评估第 2 版规则，也不会漏掉第 3 版新增项；v3 -> v4 -> v5 同理。
     public static class ConfigDefaultMigrationRules
     {
-        // 迁移版本号：< 12 的 cfg 需要逐项评估；>= 12 表示所有遗留项都已评估过，直接跳过
-        public const int CurrentDefaultsVersion = 12;
+        // 迁移版本号：< 13 的 cfg 需要逐项评估；>= 13 表示所有遗留项都已评估过，直接跳过
+        public const int CurrentDefaultsVersion = 13;
 
         // 规则引入版本常量（宿主日志与测试引用，避免魔法数字散落）
         public const int VersionTwo = 2;
@@ -55,6 +58,7 @@ namespace DouluoDalu
         public const int VersionTen = 10;
         public const int VersionEleven = 11;
         public const int VersionTwelve = 12;
+        public const int VersionThirteen = 13;
 
         // 浮点容差：cfg 以文本保存 float，10f / 2f / 3f 这类整数默认值会被写成 "10"、"2"、"3" 再读回来，
         // 1e-4 足够吸收文本往返误差；同时 80.01 这类玩家微调（偏差 0.01）会被判为「已自定义」而不是旧默认值
@@ -122,6 +126,16 @@ namespace DouluoDalu
         // 第 5 版：词缀总数帽 6 -> 7——不抬就会把百万年档掷出的 7 条静默截断（帽是最后一道钳）。
         public static readonly IntDefaultRule AffixMax =
             new IntDefaultRule("词缀.最大词缀数", 6, Affix.MaxAffixCap, VersionFive);
+
+        // 第 13 版（mp-client-restrict-relax，2026-12-31 尘拍板）：客机限制放宽批 3 个 Int 默认值。
+        // 键名与宿主 Bind 逐字一致（治理-参数钳制.召唤合计上限 / 治理-性能预算.每玩家实体合计 / 治理-传送钳制.请求速率每10秒）；
+        // 新值引用 SkillGovernanceLimitValues.Defaults 单源，禁在规则表里另抄字面量。
+        public static readonly IntDefaultRule SummonsPerPlayerV13 =
+            new IntDefaultRule("治理-参数钳制.召唤合计上限", 6, SkillGovernanceLimitValues.Defaults.MaxSummonsPerPlayer, VersionThirteen);
+        public static readonly IntDefaultRule MaxEntityTotalV13 =
+            new IntDefaultRule("治理-性能预算.每玩家实体合计", 16, SkillGovernanceLimitValues.Defaults.MaxEntityTotalPerPlayer, VersionThirteen);
+        public static readonly IntDefaultRule TeleportRequestsPerWindowV13 =
+            new IntDefaultRule("治理-传送钳制.请求速率每10秒", 3, SkillGovernanceLimitValues.Defaults.TeleportRequestsPerWindow, VersionThirteen);
 
         // 第 6 版：降回复方案 B（2026-12-07 尘拍板）——每级回复 0.04 -> 0.015、每环回复 0.10 -> 0.04。
         // 新值一律引用 SpiritRules.DefaultRegenPerLevel / DefaultRegenPerRing；宿主 BindRule 默认值与
@@ -259,16 +273,16 @@ namespace DouluoDalu
                 IntegralBasicScore, IntegralNormalYearBase, IntegralDenomResAllPct, IntegralDenomPhysResPct, IntegralDenomCritChancePct, IntegralDenomAttackSpeedPct });
 
         public static readonly IReadOnlyList<IntDefaultRule> IntRules =
-            new ReadOnlyCollection<IntDefaultRule>(new[] { AffixMax });
+            new ReadOnlyCollection<IntDefaultRule>(new[] { AffixMax, SummonsPerPlayerV13, MaxEntityTotalV13, TeleportRequestsPerWindowV13 });
 
         public static readonly IReadOnlyList<ShortcutDefaultRule> ShortcutRules =
             new ReadOnlyCollection<ShortcutDefaultRule>(new[] { FoodQuick1, FoodQuick2, FoodQuick3, ArrowQuick1, ArrowQuick2, ArrowQuick3 });
 
-        // 规则总条数（日志汇报 "migrated n/<RuleCount>" 用；当前 = 19 条 String + 20 条 Float + 1 条 Int + 6 条 Shortcut = 46）
+        // 规则总条数（日志汇报 "migrated n/<RuleCount>" 用；当前 = 19 条 String + 20 条 Float + 4 条 Int + 6 条 Shortcut = 49）
         public static int RuleCount => StringRules.Count + FloatRules.Count + IntRules.Count + ShortcutRules.Count;
 
         /// <summary>
-        /// 规则表覆盖的**不同 cfg 键**数（同一键有多条历史规则时只计一次；当前 = 36）。
+        /// 规则表覆盖的**不同 cfg 键**数（同一键有多条历史规则时只计一次；当前 = 39）。
         /// <para><b>为何宿主日志的分母用它而不是 <see cref="RuleCount"/></b>（T4-a R1 台账修正）：
         /// <c>怪物年份.极北之地</c> 有两条规则（<see cref="DeepNorth"/> 认 v0.90.0 旧串 / <see cref="DeepNorthV4"/> 认 v2 中间态），
         /// 两条旧串**互斥**——同一个键在单次启动里最多只能命中其中一条。所以用规则条数当分母时

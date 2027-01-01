@@ -308,7 +308,7 @@ namespace DouluoDalu.Tests
             // S08#5 projectile_spikes_frozenking：钝100 + 劈100 + 镐100 + 冰100 ⇒ 钝/冰各半
             TrueBodyDamageVector spikes = V(blunt: 100f, chop: 100f, pickaxe: 100f, frost: 100f);
             TrueBodyDamageSplit sp = BeastGroundslamAoeRules.ResolveForCarrier(in spikes, 150f, "S08", "projectile_spikes_frozenking(Clone)");
-            Assert.Equal("blunt", sp.MainType);   // 同值按 钝→…→冰 先者
+            Assert.Equal("frost", sp.MainType);   // Q25：并列元素优先于物理（blunt100 == frost100 ⇒ frost）
             Assert.Equal(75f, sp.Damage.Blunt, 3);
             Assert.Equal(75f, sp.Damage.Frost, 3);
             Assert.Equal(0f, sp.Damage.Chop);

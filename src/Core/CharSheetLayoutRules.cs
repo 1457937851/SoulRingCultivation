@@ -76,6 +76,29 @@ namespace DouluoDalu
         /// <summary>明细子页签滚动区顶部 y（相对视图左上、向下正，与 CraftingTabStatsView.Build 摆位口径一致）。</summary>
         public const float DetailTopY = 329f;
 
+        // ---------- 属性页抗性区（标题 + 4×2 八系卡阵 + 上限说明行 + 子页签）：与 CraftingTabStatsView.Build 同源 ----------
+        // 2026-12-30：八系卡阵下方新增「※ 抗性上限 X%：超过的部分不生效。」一行说明；
+        // 说明行文字盒高 13 时 TMP 整行不渲染 ⇒ 定为 18；为保证不挤叠，次级卡高 64→60、
+        // 卡阵上移并缩卡片高（44→42）/行缝（6→4）/子页签 296→297（详见 tests/ResistSameLayerTests 防重叠断言）。
+        public const float ResistTitleY = 166f;
+        public const float ResistCardsTopY = 187f;
+        public const float ResistCardHeight = 42f;
+        public const float ResistRowGap = 4f;
+        public const float ResistNoteGap = 2f;
+        /// <summary>抗性上限说明行的文字盒高（字号 clamp(9*s,8,10)；18 给足 TMP 单行行高，避免 13 时整行不渲染）。</summary>
+        public const float ResistNoteHeight = 18f;
+        /// <summary>「伤害 | 防御 | 其他」3 等分子页签顶 y。</summary>
+        public const float ResistDetailTabY = 297f;
+
+        /// <summary>4×2 卡阵末行（第二行）底部 y = 顶 + 2×卡高 + 1×行缝。</summary>
+        public static float ResistCardsBottomY { get { return ResistCardsTopY + ResistCardHeight * 2f + ResistRowGap; } }
+
+        /// <summary>上限说明行顶 y = 卡阵底 + 说明行间隙。</summary>
+        public static float ResistNoteTopY { get { return ResistCardsBottomY + ResistNoteGap; } }
+
+        /// <summary>上限说明行底 y = 顶 + 文字盒高（必须 ≤ <see cref="ResistDetailTabY"/>，否则与子页签挤叠）。</summary>
+        public static float ResistNoteBottomY { get { return ResistNoteTopY + ResistNoteHeight; } }
+
         /// <summary>明细滚动区底部留白：滚动框底与视图下沿的安全距离，吸收帧 + 视口 + 内容底内边距，保证末行完整可见。</summary>
         public const float DetailBottomMargin = 12f;
 

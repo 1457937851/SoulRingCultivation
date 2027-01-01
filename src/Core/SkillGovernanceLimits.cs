@@ -43,8 +43,8 @@ namespace DouluoDalu
         /// <summary>单次召唤数量上限（尘拍板 2026-12-09 拆闸：工坊写门 5 / Boss 审计 3 分域；Boss 不读本值）。</summary>
         public int MaxSummonsPerSkillCast = 5;
 
-        /// <summary>每玩家召唤合计上限（尘拍板 6 ≈ 两个 3 只技；写门只钳单技，合计是运行期预算门）。</summary>
-        public int MaxSummonsPerPlayer = 6;
+        /// <summary>每玩家召唤合计上限（mp-client-restrict-relax R9：6→8，允许「5+3」或「4+4」；写门只钳单技，合计是运行期预算门）。</summary>
+        public int MaxSummonsPerPlayer = 8;
 
         /// <summary>单次投射物数量上限（**复用** OrbitVolleyRules.MaxVolleyCount，源码锁禁造第二个数）。</summary>
         public int MaxProjectilesPerCast = 12;
@@ -67,17 +67,17 @@ namespace DouluoDalu
         /// <summary>同目标同来源待起跳 DoT 上限（§7.2 注 2 记债接单；默认 3 = 现状，零行为变化）。</summary>
         public int MaxPendingDotsPerTarget = 3;
 
-        /// <summary>每玩家域（Zone）实体预算（提案 P9，端内实测后再调）。</summary>
-        public int MaxZonePerPlayer = 4;
+        /// <summary>每玩家域（Zone）实体预算（mp-client-restrict-relax R9：4→6，域是跳技能累计）。</summary>
+        public int MaxZonePerPlayer = 6;
 
-        /// <summary>每玩家陷阱（Trap）实体预算（提案 P9）。</summary>
-        public int MaxTrapPerPlayer = 4;
+        /// <summary>每玩家陷阱（Trap）实体预算（mp-client-restrict-relax R9：4→6）。</summary>
+        public int MaxTrapPerPlayer = 6;
 
-        /// <summary>每玩家投射物实体预算（提案 P9；与 MaxProjectilesPerCast 同源 12）。</summary>
-        public int MaxProjectilePerPlayer = 12;
+        /// <summary>每玩家投射物实体预算（mp-client-restrict-relax R9：12→16，允许「一轮 12 + 一轮 4」连放）。</summary>
+        public int MaxProjectilePerPlayer = 16;
 
-        /// <summary>每玩家实体合计预算（提案 P9：8 人同屏 8×16=128 最坏口径）。</summary>
-        public int MaxEntityTotalPerPlayer = 16;
+        /// <summary>每玩家实体合计预算（mp-client-restrict-relax R9：16→24；8 人同屏最坏 8×24=192，仍有闸）。</summary>
+        public int MaxEntityTotalPerPlayer = 24;
 
         /// <summary>派生预算阈值（G28 定稿：30 保持；超阈值红字可存非硬拦截）。</summary>
         public float BudgetThreshold = 30f;
@@ -85,8 +85,8 @@ namespace DouluoDalu
         /// <summary>同键 VFX 节流秒数（0.25s；≤0 = 不节流；量级参照 SkillStateBitLimits.SendDebounceSeconds）。</summary>
         public float VfxThrottleSeconds = 0.25f;
 
-        /// <summary>每玩家传送请求速率：窗口内次数上限（G3 O2 部分接单：吸收长引导重复拉人破坏力）。</summary>
-        public int TeleportRequestsPerWindow = 3;
+        /// <summary>每玩家传送请求速率：窗口内次数上限（mp-client-restrict-relax R5 · Q3：3→8；超限改回执人话）。</summary>
+        public int TeleportRequestsPerWindow = 8;
 
         /// <summary>传送请求速率窗口秒数。</summary>
         public float TeleportRequestWindowSeconds = 10f;

@@ -1644,6 +1644,8 @@ namespace DouluoDalu
                 if (p == null || p.IsDead()) return;
                 Vector3 target = new Vector3(x, y, z);
                 SkillDashSweep.MoveCharacterSafely(p, target);
+                // mp-client-restrict-relax（R4）：被回拉不再纯静默，弹一行人话告诉玩家发生了什么。
+                DouluoPlugin.ShowMsg(SkillDashAuditRules.RecallNoticeZh);
                 DouluoPlugin.Log.LogWarning("[Coop] 位移被服务器判定拒绝，已回拉到起点 " + target);
             }
             catch (Exception e)
@@ -2910,7 +2912,7 @@ namespace DouluoDalu
         {
             _player = player;
             _drop = drop;
-            _deadline = Time.time + 0.5f;
+            _deadline = Time.time + CoopRules.GroundRingOwnershipWaitSeconds;
             _done = false;
         }
 

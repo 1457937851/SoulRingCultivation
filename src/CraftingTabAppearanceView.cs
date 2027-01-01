@@ -238,10 +238,10 @@ namespace DouluoDalu
             _idXpFill = xpFill != null ? xpFill.rectTransform : null;
             _idXpText = DdUiKit.NativeText(_leftRoot, "IdXpText", new Vector2(centerX, rowXpY), new Vector2(idW, ArchiveXpH),
                 9, DdUiKit.NativePaletteLegacy.TabActiveText, TextAnchor.MiddleCenter, false);
-            // 吸环提示：r2 居中（样图两行居中；一行放不下由 TMP 自动折行，不改文案、零新键，C6 禁「路」字照旧）
+            // 吸环提示：r2 居中（样图两行居中；一行放不下由 TMP 自动折行，不改文案、零新键，C6 禁「路」字照旧）；动态上限行含富文本
             _idHintText = DdUiKit.NativeText(_leftRoot, "IdHint", new Vector2(centerX, rowHintY), new Vector2(idW, ArchiveHintH),
                 10, DdUiKit.NativePaletteLegacy.Accent, TextAnchor.MiddleCenter, false);
-
+            if (_idHintText != null) _idHintText.richText = true;   // S7：显式开富文本（<color> 标签只在视图层，本地化键值保持无标签）
             // 4) ③ 右块上：食物/箭矢快捷栏——食物 3 格（M6-04 实装，左列 1 列×3 行）；箭矢 3 格（右列 M6-05 实装）。
             //    两列视图内部以 x=0 / quickSlot+gap 固定摆位（逻辑零改动）⇒ 宿主整体在右块内水平居中。
             _quickbarHost = DdUiKit.NewRect(_leftRoot, "QuickbarHost",
@@ -676,7 +676,8 @@ namespace DouluoDalu
                         need.ToString("0", CultureInfo.InvariantCulture), soul.LevelCap)
                     : L.F("hud_exp", soul.Exp.ToString("0", CultureInfo.InvariantCulture),
                         need.ToString("0", CultureInfo.InvariantCulture), soul.LevelCap));
-                SetTmp(_idHintText, AbsorbHintText(soul));
+                // 动态可吸收上限（P6）：用「当前最大生命 + 当前 ShieldHP」作总承受量反解（~6.7Hz 随 0.15s 节流循环刷新）
+                SetTmp(_idHintText, AbsorbHintText(soul, p.GetMaxHealth(), DdBuffs.Get(soul, StatusStat.ShieldHP)));
 
                 // 魂环预览（右列下方，J8）：刷新上界 = min(活动 MaxRings, 构建数组长度)；shrink 时多余格隐藏，grow 不越界
                 var rings = soul.Rings != null ? soul.Rings : new List<AbsorbedRingRecord>();
@@ -1118,12 +1119,21 @@ namespace DouluoDalu
 
         // ---------- 文案 helper ----------
 
-        // 吸收提示行（J1）：满环 ⇒「九环已满」；等级达到下一环门槛 ⇒ 本槽吸收上限（X=当前等级上限基本值，
-        // Y=含体质加成值，X==Y 时单值＋无体质加成注）；未达等级 ⇒ 显式等级门说明（P3 ②：与地面悬停
-        // GroundLootHoverFormatter.FormatLevelHint 同族句式「需先升到 Lv.{0} 才能吸收第 {1} 环」，不再留空）。
-        // X/Y 取数源 SoulState.AbsorbCap / AbsorbCapWithBonus（下一可吸槽 AbsorbSlot），判据单源
-        // SoulProgression.CanAbsorbRingAtLevel / RequiredLevelForNextRing，文案走 Localization 中英成对（禁含「路」字，C6）。
-        private static string AbsorbHintText(SoulState soul)
+        // 吸收提示行（J1 / P7 / O-3 · v2 2026-12-30 尘拍板，真源 .scratch/mp-shock-dynamic-cap/mockup-absorb-hint.md「v2 节」）：
+        //   · 满环 ⇒「九环已满」；未达等级 ⇒ 显式等级门说明（P3 ②：与 GroundLootHoverFormatter.FormatLevelHint 同族句式）——两分支不动；
+        //   · 主数值 = 当前状态下能吸收的上限 = 动态上限 D = max(E, 按 最大生命+当前 ShieldHP 反解的年份)（绿 #B8EBB8，只染数字）；
+        //   · 括号段 = 加成来源拆解（整段含括号灰 #D8D8D8），顺序 基础 → 体质 → 血量/护盾，只列非零项；无任何加成时不写括号。
+        //     样图四态：1 `…上限 423 年`；2 `…上限 634 年（基础 423 · 体质 +50%）`（单行）；
+        //               3 `…上限 451 年` / `（基础 423 · 血量/护盾 +28 年）`（折在「（基础」前）；
+        //               4 `…上限 700 年（基础 423` / `· 体质 +50% · 血量/护盾 +66 年）`（折在「· 体质」前）。
+        // 模型（数字/出不出括号/折点）单源 = AbsorbHintRules.Build（Core，xUnit 直测）；动态上限单源 = SoulShockRules.DynamicAbsorbCap；
+        // 年份显示单源 = ShockYearFormatRules（取整向下、≥10000 万简写、单位段自带「 年」/「 万年」）；
+        // 文案/拆解/折行/染色全在视图层拼（双语字面量先例 PreviewCaptionLabel；本地化键值保持纯文本无标签、键数仍 574、
+        // 模板里不写死折行）；颜色只用字面（禁 DdUiKit.HexTag：内部 K(c) 对 Legacy 常量预补偿会偏暗一档）。
+        private const string HintGreenLiteral = "#B8EBB8";
+        private const string HintGrayLiteral = "#D8D8D8";
+
+        private static string AbsorbHintText(SoulState soul, float maxHp, float shieldHp)
         {
             if (soul == null) return "";
             if (soul.RingsAbsorbed >= RingArchiveRules.MaxRings) return L.T("charsheet_rings_full");
@@ -1134,11 +1144,75 @@ namespace DouluoDalu
                     required.ToString(CultureInfo.InvariantCulture),
                     soul.AbsorbSlot.ToString(CultureInfo.InvariantCulture));
             }
-            int x = soul.AbsorbCap;
-            float y = soul.AbsorbCapWithBonus;
-            string xs = x.ToString("0.#", CultureInfo.InvariantCulture);
-            if (Mathf.Abs(y - x) < 0.05f) return L.F("charsheet_absorb_cap_single", xs);
-            return L.F("charsheet_absorb_cap_both", xs, y.ToString("0.#", CultureInfo.InvariantCulture));
+            float baseCap = soul.AbsorbCap;                 // B：正常槽位上限（R 的分母，不含体质）
+            float effCap = soul.AbsorbCapWithBonus;         // E：有效上限（含体质）
+            int slot = soul.AbsorbSlot;
+            float pool = SafePositive(maxHp) + SafePositive(shieldHp);
+            float dynamicCap = SoulShockRules.DynamicAbsorbCap(effCap, pool, slot, baseCap);
+            AbsorbHintBreakdown bd = AbsorbHintRules.Build(baseCap, effCap, dynamicCap);
+            string mainToken = ColoredYearToken(bd.MainYear);
+            if (bd.Segments == AbsorbHintSegments.NoneOnly) return L.F("charsheet_absorb_cap_single", mainToken);
+            return AbsorbHintBothLine(mainToken, bd);
+        }
+
+        // 括号拆解行（状态 2/3/4 共用 both 模板）：拼 {1} 拆解文案 → 折行（视图层插）→ 整段括号包灰（字面 #D8D8D8）。
+        private static string AbsorbHintBothLine(string mainToken, AbsorbHintBreakdown bd)
+        {
+            bool en = L.UseEnglish;
+            const string sep = " · ";
+            string baseSeg = (en ? "base " : "基础 ") + AbsorbHintRules.BaseSegmentNumber(bd.BaseYear);
+            string physSeg = (en ? "physique +" : "体质 +") + bd.PhysiquePct.ToString(CultureInfo.InvariantCulture) + "%";
+            string poolSeg = (en ? "health/shield +" : "血量/护盾 +")
+                + ShockYearFormatRules.NumberText(bd.PoolDeltaYears) + YearUnitToken(bd.PoolDeltaYears);
+
+            bool hasPhys = bd.Segments == AbsorbHintSegments.PhysiqueOnly || bd.Segments == AbsorbHintSegments.PhysiqueAndPool;
+            bool hasPool = bd.Segments == AbsorbHintSegments.PoolOnly || bd.Segments == AbsorbHintSegments.PhysiqueAndPool;
+            string plain;
+            if (AbsorbHintRules.BreaksBeforePhysique(bd.Segments))
+            {
+                // 状态 4：折在「· 体质」前（行 2 以「· 体质」开头）
+                plain = baseSeg + "\n· " + physSeg + sep + poolSeg;
+            }
+            else
+            {
+                var segs = new List<string>(3);
+                segs.Add(baseSeg);
+                if (hasPhys) segs.Add(physSeg);
+                if (hasPool) segs.Add(poolSeg);
+                plain = string.Join(sep, segs);
+            }
+
+            string line = L.F("charsheet_absorb_cap_both", mainToken, plain);
+            bool statePoolOnly = AbsorbHintRules.BreaksBeforeOpenParen(bd.Segments);
+            int open = line.IndexOf(en ? '(' : '（');
+            if (statePoolOnly && open > 0) line = line.Insert(open, "\n");   // 状态 3：折在「（基础」前
+            open = line.IndexOf(en ? '(' : '（');
+            int close = line.LastIndexOf(en ? ')' : '）');
+            if (open >= 0 && close > open)
+            {
+                line = line.Substring(0, open) + "<color=" + HintGrayLiteral + ">" + line.Substring(open, close - open + 1)
+                    + "</color>" + line.Substring(close + 1);
+            }
+            return line;
+        }
+
+        // 年份 token（主数字染绿）：数字段包 <color=#B8EBB8>…</color>（含万简写的数字），单位段留基础色（金）。
+        private static string ColoredYearToken(int year)
+        {
+            return "<color=" + HintGreenLiteral + ">" + ShockYearFormatRules.NumberText(year) + "</color>" + YearUnitToken(year);
+        }
+
+        // 单位段：中文走 Core 单源（「 年」/「 万年」，防「150.0万 年」双单位）；英文 <=10000 用 " yr"。
+        private static string YearUnitToken(int year)
+        {
+            if (L.UseEnglish && !ShockYearFormatRules.IsWan(year)) return " yr";
+            return ShockYearFormatRules.UnitText(year);
+        }
+
+        private static float SafePositive(float v)
+        {
+            if (!float.IsFinite(v) || v <= 0f) return 0f;
+            return v;
         }
 
         // r2 样图②：武魂行「文字＋设置齿轮」作为一组在中块内水平居中（组宽＝实测单行文字宽 + 间隙 + 齿轮按钮宽 48）。

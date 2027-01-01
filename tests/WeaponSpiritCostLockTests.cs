@@ -196,10 +196,10 @@ namespace DouluoDalu.Tests
                 Assert.DoesNotContain(ConfigDefaultMigrationRules.IntRules, r => r.Key == fullKey);
                 Assert.DoesNotContain(ConfigDefaultMigrationRules.ShortcutRules, r => r.Key == fullKey);
             }
-            // 2026-12-22 v12（积分再平衡 6 键）升好的 12 及 46/36（全新键不进迁移表；新增的是 6 个既有积分键规则）
-            Assert.Equal(12, ConfigDefaultMigrationRules.CurrentDefaultsVersion);
-            Assert.Equal(46, ConfigDefaultMigrationRules.RuleCount);
-            Assert.Equal(36, ConfigDefaultMigrationRules.DistinctKeyCount);
+            // 2026-12-31 v13（mp-client-restrict-relax 3 个 Int 默认值）升好的 13 及 49/39（新增的是 3 条 Int 规则）
+            Assert.Equal(13, ConfigDefaultMigrationRules.CurrentDefaultsVersion);
+            Assert.Equal(49, ConfigDefaultMigrationRules.RuleCount);
+            Assert.Equal(39, ConfigDefaultMigrationRules.DistinctKeyCount);
         }
 
         // ============================================================

@@ -31,13 +31,14 @@ namespace DouluoDalu.Tests
         }
 
         [Fact]
-        public void Resolve_PhysicalVsEachElement_PhysicalWinsTie()
+        public void Resolve_PhysicalVsEachElement_ElementWinsTie()
         {
-            Assert.Equal(DamageNumberTint.Physical, DamageNumberColorRules.Resolve(5f, 5f, 0f, 0f, 0f, 0f));
-            Assert.Equal(DamageNumberTint.Physical, DamageNumberColorRules.Resolve(5f, 0f, 5f, 0f, 0f, 0f));
-            Assert.Equal(DamageNumberTint.Physical, DamageNumberColorRules.Resolve(5f, 0f, 0f, 5f, 0f, 0f));
-            Assert.Equal(DamageNumberTint.Physical, DamageNumberColorRules.Resolve(5f, 0f, 0f, 0f, 5f, 0f));
-            Assert.Equal(DamageNumberTint.Physical, DamageNumberColorRules.Resolve(5f, 0f, 0f, 0f, 0f, 5f));
+            // Q25（2026-12-31 尘拍板甲：全局「元素优先于物理」）：物理 == 元素平手 ⇒ 元素色
+            Assert.Equal(DamageNumberTint.Fire, DamageNumberColorRules.Resolve(5f, 5f, 0f, 0f, 0f, 0f));
+            Assert.Equal(DamageNumberTint.Frost, DamageNumberColorRules.Resolve(5f, 0f, 5f, 0f, 0f, 0f));
+            Assert.Equal(DamageNumberTint.Lightning, DamageNumberColorRules.Resolve(5f, 0f, 0f, 5f, 0f, 0f));
+            Assert.Equal(DamageNumberTint.Poison, DamageNumberColorRules.Resolve(5f, 0f, 0f, 0f, 5f, 0f));
+            Assert.Equal(DamageNumberTint.Spirit, DamageNumberColorRules.Resolve(5f, 0f, 0f, 0f, 0f, 5f));
         }
 
         [Fact]

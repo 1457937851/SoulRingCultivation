@@ -182,25 +182,35 @@ namespace DouluoDalu
                     // 魂骨元素词条（烈焰/寒霜/雷霆/剧毒）＝百分比放大 + 定值追加两者都要（2026-12-29 尘拍板）：
                     // 已有该元素伤害时 = 原值 ×(1+v/100) + v；原本没有该元素伤害时 = 0 + v（仍吃到定值）。
                     // v = BoneSpecial.Value(def, year)（0 年 6，5 万年封顶 12）；百分比部分上限 +200%（Mathf.Min(2f, …) 沿用旧口径）。
-                    if (soulAtk.BoneFireFlat > 0f)
+                    // Q7（2026-12-31 尘拍板：彻底止血）：W10 辅助档（霜球/唤灵）的命中本身零伤害（原版 m_damages 全 0、
+                    // mod 不注伤害），不得再被魂骨元素定值从 0 拖出伤害——否则带元素魂骨的玩家用霜球杖，
+                    // 只命中自己/友方的 AOE 仍会自伤。双条件缺一不可：
+                    //   ① 辅助档单源 SoulWeaponRules.IsStaffSupportTier（禁另写一份判据）；
+                    //   ② 本发在魂骨追加之前的总伤已 <= 0（防误伤：玩家持其它常规武器平砍有非零伤害 ⇒ 魂骨定值照常生效）。
+                    bool skipBoneFlatForSupportStaff = SoulWeaponRules.IsStaffSupportTier(soulAtk.SoulId, SoulModels.EffectiveTier(soulAtk))
+                        && hit.m_damage.GetTotalDamage() <= 0f;
+                    if (!skipBoneFlatForSupportStaff)
                     {
-                        hit.m_damage.m_fire *= 1f + Mathf.Min(2f, soulAtk.BoneFireFlat / 100f);
-                        hit.m_damage.m_fire += soulAtk.BoneFireFlat;
-                    }
-                    if (soulAtk.BoneFrostFlat > 0f)
-                    {
-                        hit.m_damage.m_frost *= 1f + Mathf.Min(2f, soulAtk.BoneFrostFlat / 100f);
-                        hit.m_damage.m_frost += soulAtk.BoneFrostFlat;
-                    }
-                    if (soulAtk.BoneLightningFlat > 0f)
-                    {
-                        hit.m_damage.m_lightning *= 1f + Mathf.Min(2f, soulAtk.BoneLightningFlat / 100f);
-                        hit.m_damage.m_lightning += soulAtk.BoneLightningFlat;
-                    }
-                    if (soulAtk.BonePoisonFlat > 0f)
-                    {
-                        hit.m_damage.m_poison *= 1f + Mathf.Min(2f, soulAtk.BonePoisonFlat / 100f);
-                        hit.m_damage.m_poison += soulAtk.BonePoisonFlat;
+                        if (soulAtk.BoneFireFlat > 0f)
+                        {
+                            hit.m_damage.m_fire *= 1f + Mathf.Min(2f, soulAtk.BoneFireFlat / 100f);
+                            hit.m_damage.m_fire += soulAtk.BoneFireFlat;
+                        }
+                        if (soulAtk.BoneFrostFlat > 0f)
+                        {
+                            hit.m_damage.m_frost *= 1f + Mathf.Min(2f, soulAtk.BoneFrostFlat / 100f);
+                            hit.m_damage.m_frost += soulAtk.BoneFrostFlat;
+                        }
+                        if (soulAtk.BoneLightningFlat > 0f)
+                        {
+                            hit.m_damage.m_lightning *= 1f + Mathf.Min(2f, soulAtk.BoneLightningFlat / 100f);
+                            hit.m_damage.m_lightning += soulAtk.BoneLightningFlat;
+                        }
+                        if (soulAtk.BonePoisonFlat > 0f)
+                        {
+                            hit.m_damage.m_poison *= 1f + Mathf.Min(2f, soulAtk.BonePoisonFlat / 100f);
+                            hit.m_damage.m_poison += soulAtk.BonePoisonFlat;
+                        }
                     }
 
                     float critMul = DdBuffs.RollCritMultiplier(soulAtk, backstab.CritChancePct, backstab.CritDamagePct);
@@ -506,7 +516,7 @@ namespace DouluoDalu
         }
     }
 
-    // 2. 受害者 Owner 端 Character.RPC_Damage：格挡必弹反消费与反击（全清分支）→ 固定减伤 → 8 系抗性 → 全抗 → 铁壁格挡值减伤
+    // 2. 受害者 Owner 端 Character.RPC_Damage：格挡必弹反消费与反击（全清分支）→ 固定减伤 → 8 系抗性（含全抗同层相加）→ 真身减伤 → 铁壁格挡值减伤
     [HarmonyPatch(typeof(Character), "RPC_Damage")]
     public static class PatchCombatVictimDefense
     {

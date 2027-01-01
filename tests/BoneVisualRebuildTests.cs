@@ -228,6 +228,12 @@ namespace DouluoDalu.Tests
             int ddWriteAt = ddBody.IndexOf("SoulSaveCodec.WriteBoneItemData", StringComparison.Ordinal);
             int ddRebuildAt = ddBody.IndexOf("SoulBone.TryRebuildItemVisual(item);", StringComparison.Ordinal);
             Assert.True(ddWriteAt >= 0 && ddRebuildAt > ddWriteAt, "dd_bone 必须先写 customData 再重建");
+            // 2026-12-30：dd_bone 可选第 5/6 参 source/passive（端内验证同源/自带被动；命令数不变）
+            Assert.Contains("SoulSaveCodec.WriteBoneItemData(item.m_customData, slot, year, sp, source, passive);", ddBody);
+            Assert.Contains("args.Length > 4 ? args.Args[4] : \"\"", ddBody);
+            Assert.Contains("args.Length > 5 ? args.Args[5] : \"\"", ddBody);
+            Assert.Contains("来源=", ddBody);
+            Assert.Contains("被动=", ddBody);
         }
 
         [Fact]

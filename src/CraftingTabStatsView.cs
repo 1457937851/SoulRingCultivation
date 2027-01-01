@@ -13,7 +13,8 @@ namespace DouluoDalu
     //   2) 水平金线分隔（NativeDivider）；
     //   3) 5 张核心主卡一行均分（生命值 / 魂力值 / 体力值 / 攻速加成 / 冷却缩减）；
     //   4) 3 张次级防御/战斗卡一行均分（总护甲 / 全抗性+最高单系上限 / 伤害加成+格挡）；
-    //   5) 区块标题「抗性（当前总值 / 上限）」+ 4×2 八系抗性卡阵（CharSheetLayoutRules.ResistCardWidth 算宽）；
+    //   5) 区块标题「抗性（当前总值 / 上限）」+ 4×2 八系抗性卡阵（CharSheetLayoutRules.ResistCardWidth 算宽）+ 上限说明行
+    //      （2026-12-30：八系卡数值显示未封顶合计（含全抗同层相加），卡阵下方一行「※ 抗性上限 X%：超过的部分不生效。」）
     //   6) 「伤害 | 防御 | 其他」3 等分原生子页签（NativeTab）；
     //   7) 滚动明细区（深暗底 #15181A + 顶金线 + 7px 金色滑块 FrameHi，动态行复用，零销毁重建泄漏）。
     // 硬约束：全部数值经 CharStatsViewModel 聚合（与战斗管道/工单 07 同源）；零新增空/静默 catch；
@@ -29,6 +30,7 @@ namespace DouluoDalu
         private readonly NativeStatCard[] _primaryCards = new NativeStatCard[5];
         private readonly NativeStatCard[] _secondaryCards = new NativeStatCard[3];
         private TMP_Text _resistTitleLabel;
+        private TMP_Text _resistCapNoteLabel;
         private readonly NativeResistCard[] _resistCards = new NativeResistCard[8];
 
         private readonly Button[] _detailTabBtns = new Button[3];
@@ -99,10 +101,11 @@ namespace DouluoDalu
             }
 
             // 4) 3 张次级防御/战斗卡一行均分
+            //    2026-12-30：高 64→60（腾 4px 给卡阵下方新增的抗性上限说明行；次级卡内部三层仍完整不叠）
             const float gap3 = 8f;
             float card3W = CharSheetLayoutRules.StatCardWidth(innerW, gap3, 3);
             const float card3Y = 99f;
-            const float card3H = 64f;
+            const float card3H = 60f;
             int sValFont = Mathf.RoundToInt(Mathf.Clamp(16f * s, 13f, 18f));
             int sTitFont = Mathf.RoundToInt(Mathf.Clamp(11f * s, 9f, 12f));
             int sNoteFont = Mathf.RoundToInt(Mathf.Clamp(9f * s, 8f, 10f));
@@ -113,17 +116,18 @@ namespace DouluoDalu
                     new Vector2(x, card3Y), new Vector2(card3W, card3H), sValFont, sTitFont, sNoteFont);
             }
 
-            // 5) 抗性区块标题 + 4×2 八系抗性卡阵
+            // 5) 抗性区块标题 + 4×2 八系抗性卡阵 + 上限说明行
+            //    垂直摆位全走 CharSheetLayoutRules 单源（防说明行与卡阵/子页签挤叠，见 ResistNoteBottomY ≤ ResistDetailTabY）
             int secFont = Mathf.RoundToInt(Mathf.Clamp(12f * s, 10f, 13f));
-            _resistTitleLabel = CreateSingleLineText(view, "ResistSectionTitle", new Vector2(padX, 170f),
+            _resistTitleLabel = CreateSingleLineText(view, "ResistSectionTitle", new Vector2(padX, CharSheetLayoutRules.ResistTitleY),
                 new Vector2(innerW, 18f), secFont, DdUiKit.NativePaletteLegacy.Accent, TextAnchor.MiddleLeft, TextOverflowModes.Overflow);
             if (_resistTitleLabel != null) _resistTitleLabel.text = L.T("char_sec_resist");
 
             const float gapR = 6f;
             float resW = CharSheetLayoutRules.ResistCardWidth(innerW, gapR, 4);
-            const float resY0 = 191f;
-            const float resH = 46f;
-            const float resRowGap = 6f;
+            float resY0 = CharSheetLayoutRules.ResistCardsTopY;
+            float resH = CharSheetLayoutRules.ResistCardHeight;
+            float resRowGap = CharSheetLayoutRules.ResistRowGap;
             int rTagFont = Mathf.RoundToInt(Mathf.Clamp(10f * s, 8f, 11f));
             int rValFont = Mathf.RoundToInt(Mathf.Clamp(13f * s, 11f, 15f));
             int rBotFont = Mathf.RoundToInt(Mathf.Clamp(9.5f * s, 8f, 11f));
@@ -137,10 +141,19 @@ namespace DouluoDalu
                     new Vector2(rx, ry), new Vector2(resW, resH), rTagFont, rValFont, rBotFont);
             }
 
+            // 5.1) 卡阵下方上限说明行（「※ 抗性上限 X%：超过的部分不生效。」；X 随武魂 60 / 70 动态）
+            //      样式照样图 .scratch/mp-bone-passive-ui/mockup-resist-2-overcap.png 的脚注小字（暖灰 DimText、左对齐；盒高 18 保 TMP 渲染）
+            int noteFont = Mathf.RoundToInt(Mathf.Clamp(9f * s, 8f, 10f));
+            _resistCapNoteLabel = CreateSingleLineText(view, "ResistCapNote",
+                new Vector2(padX, CharSheetLayoutRules.ResistNoteTopY),
+                new Vector2(innerW, CharSheetLayoutRules.ResistNoteHeight), noteFont,
+                DdUiKit.NativePaletteLegacy.DimText, TextAnchor.MiddleLeft, TextOverflowModes.Ellipsis);
+            if (_resistCapNoteLabel != null) _resistCapNoteLabel.text = "";
+
             // 6) 「伤害 | 防御 | 其他」3 等分原生子页签（注意 NativeTab 的 pos.y 采用向下正值）
             const float gapTab = 6f;
             float tabW = CharSheetLayoutRules.StatCardWidth(innerW, gapTab, 3);
-            const float tabY = 296f;
+            float tabY = CharSheetLayoutRules.ResistDetailTabY;
             const float tabH = 28f;
             int tabFont = Mathf.RoundToInt(Mathf.Clamp(12f * s, 10f, 13f));
             for (int i = 0; i < 3; i++)
@@ -253,6 +266,7 @@ namespace DouluoDalu
             }
 
             if (_resistTitleLabel != null) _resistTitleLabel.text = vm.ResistSectionTitle;
+            if (_resistCapNoteLabel != null) _resistCapNoteLabel.text = vm.ResistCapNote ?? "";
             for (int i = 0; i < 8 && i < vm.ResistCards.Length; i++)
             {
                 var r = vm.ResistCards[i];
@@ -292,10 +306,15 @@ namespace DouluoDalu
         {
             var caps = DdBuffs.CurrentCaps(p, soul);
             var profile = CombatDefenseProfiles.BuildLocalPlayerDefenseProfile(p, soul);
-            float physStatus = DdBuffs.Get(soul, StatusStat.PhysResPct);
-            float elemStatus = DdBuffs.Get(soul, StatusStat.ElemResPct);
+            // 属性页八系抗性卡显示「未封顶合计」（2026-12-30 尘拍板：全抗并入八系、同层相加、统一上限）：
+            // 账本各通道改读**未封顶**（DdBuffs.Get 会按抗性帽钳到 60/70）——先相加，再由页面与上限对照展示。
+            // 战斗侧消费仍是 CombatPipeline 的封顶口径（同源不同「是否封顶」）。
+            float physStatus = DdBuffs.GetUncapped(soul, StatusStat.PhysResPct);
+            float elemStatus = DdBuffs.GetUncapped(soul, StatusStat.ElemResPct);
+            // 全抗（魂骨 + 账本被动/状态），同层加到八系每一系
+            float resAllRaw = profile.PassiveOrBoneResAllPct + DdBuffs.GetUncapped(soul, StatusStat.ResAllPct);
             // 被动单源化（记债①）：旧 (v2 ? 0f : soul.Passive*) 门控恒为 0，已随镜像字段删除；
-            // 被动加成统一由下方 DdBuffs.Get 全来源合成读账本。
+            // 被动加成统一由下方 DdBuffs.Get / GetUncapped 全来源合成读账本。
 
             var seMan = p.GetSEMan();
             float hpRegenMult = 1f;
@@ -388,16 +407,17 @@ namespace DouluoDalu
                 ResAllPct = profile.PassiveOrBoneResAllPct + DdBuffs.Get(soul, StatusStat.ResAllPct),
                 PhysStatusResPct = physStatus,
                 ElemStatusResPct = elemStatus,
+                // 八系每系 = 单系通道（魂环词缀）+ 物理/元素通道 + 单系状态 + 全抗，均为未封顶相加（同层）
                 Resists = new ResistTotals
                 {
-                    Blunt = profile.ResBluntPct + physStatus,
-                    Slash = profile.ResSlashPct + physStatus,
-                    Pierce = profile.ResPiercePct + physStatus,
-                    Chop = profile.ResChopPct + physStatus,
-                    Fire = profile.ResFirePct + elemStatus + DdBuffs.Get(soul, StatusStat.FireResPct),
-                    Frost = profile.ResFrostPct + elemStatus + DdBuffs.Get(soul, StatusStat.FrostResPct),
-                    Lightning = profile.ResLightningPct + elemStatus + DdBuffs.Get(soul, StatusStat.LightningResPct),
-                    Poison = profile.ResPoisonPct + elemStatus + DdBuffs.Get(soul, StatusStat.PoisonResPct),
+                    Blunt = profile.ResBluntPct + physStatus + resAllRaw,
+                    Slash = profile.ResSlashPct + physStatus + resAllRaw,
+                    Pierce = profile.ResPiercePct + physStatus + resAllRaw,
+                    Chop = profile.ResChopPct + physStatus + resAllRaw,
+                    Fire = profile.ResFirePct + elemStatus + DdBuffs.GetUncapped(soul, StatusStat.FireResPct) + resAllRaw,
+                    Frost = profile.ResFrostPct + elemStatus + DdBuffs.GetUncapped(soul, StatusStat.FrostResPct) + resAllRaw,
+                    Lightning = profile.ResLightningPct + elemStatus + DdBuffs.GetUncapped(soul, StatusStat.LightningResPct) + resAllRaw,
+                    Poison = profile.ResPoisonPct + elemStatus + DdBuffs.GetUncapped(soul, StatusStat.PoisonResPct) + resAllRaw,
                 },
                 ResistCapPct = profile.ResistCapPct,
 

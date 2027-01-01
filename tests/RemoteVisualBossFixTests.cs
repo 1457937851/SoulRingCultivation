@@ -464,7 +464,7 @@ namespace DouluoDalu.Tests
             Assert.Equal(39, CountOf(coop, "ZRoutedRpc.instance.Register"));
             // 规格同步 · 立体范围特效远端：FieldCount 33 → 34（追加第 34 段 Element）
             Assert.Equal(34, SkillCastVisualExCodec.FieldCount);
-            Assert.Equal(12, ConfigDefaultMigrationRules.CurrentDefaultsVersion);
+            Assert.Equal(13, ConfigDefaultMigrationRules.CurrentDefaultsVersion);
             Assert.Equal(1, SkillFxEventFxKind.Min);
             Assert.Equal(12, SkillFxEventFxKind.Max);
             string codec = ReadStripped(CodecFile);

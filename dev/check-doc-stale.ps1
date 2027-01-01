@@ -442,7 +442,7 @@ if (-not (Test-Path -LiteralPath $baselinePath)) {
         Add-Issue 7 'WARN' ('catch_baseline.json 解析失败: ' + $_.Exception.Message)
     }
 }
-$gateBLines = @(504, 523, 644, 1000, 2081, 2525, 2536, 2575, 3563, 3600, 3643, 4486)
+$gateBLines = @(506, 525, 646, 1002, 2149, 2593, 2604, 2652, 3652, 3689, 3732, 4605)
 if ($null -ne $ccText2) {
     $ccLines = @(Get-FileLines $ccPath2)
     $bad = 0
@@ -458,7 +458,7 @@ if ($null -ne $ccText2) {
             Add-Issue 7 'WARN' ("Gate b 白名单行号 " + $ln + " 越界（ConsoleCommands.cs 共 " + $ccLines.Count + " 行）")
         }
     }
-    Add-Rpt ("  INFO 12 锚抽查: 异常 " + $bad + " 条（行号清单 504,523,644,1000,2081,2525,2536,2575,3563,3600,3643,4486）")
+    Add-Rpt ("  INFO 12 锚抽查: 异常 " + $bad + " 条（行号清单 506,525,646,1002,2149,2593,2604,2652,3652,3689,3732,4605）")
 }
 
 # ============================== [8/8] 注释内 file:数字 / :行号 漂移 ==============================

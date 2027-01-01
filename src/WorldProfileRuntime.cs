@@ -27,6 +27,8 @@ namespace DouluoDalu
         private static bool s_ensureWorldFailed;
         private static bool s_flushAttempt;
         private static bool s_clientChannelReadOnly;
+        // mp-client-restrict-relax（R8）：ProfileSync 被拒后的软只读（周期重试，成功后由 ApplyProfileSyncOk 解除）。
+        private static bool s_profileSyncReadOnly;
         private static bool s_readOnlyHintShown;
         private static bool s_degradedHintShown;
         private static bool s_noWriteLogged;
@@ -39,10 +41,10 @@ namespace DouluoDalu
         public static bool HasClientOptimisticCopy { get { return s_clientOptimistic.Count > 0; } }
         public static bool FlushAttemptPending { get { return s_flushAttempt; } }
 
-        /// <summary>运行期只读（云端/损坏/EnsureWorld 失败/客机通道异常共用同一开关）。</summary>
+        /// <summary>运行期只读（云端/损坏/EnsureWorld 失败/客机通道异常/ProfileSync 被拒共用同一开关）。</summary>
         public static bool IsReadOnly
         {
-            get { return s_ensureWorldFailed || s_clientChannelReadOnly || WorldProfileStore.IsReadOnly; }
+            get { return s_ensureWorldFailed || s_clientChannelReadOnly || s_profileSyncReadOnly || WorldProfileStore.IsReadOnly; }
         }
 
         /// <summary>玩家可见人话单源：store ReadOnlyHintZh 优先；运行期失败回落 Core 错误码人话。</summary>
@@ -55,7 +57,7 @@ namespace DouluoDalu
                     string hint = WorldProfileStore.ReadOnlyHintZh;
                     if (!string.IsNullOrEmpty(hint)) return hint;
                 }
-                if (s_ensureWorldFailed || s_clientChannelReadOnly)
+                if (s_ensureWorldFailed || s_clientChannelReadOnly || s_profileSyncReadOnly)
                     return WorldMutationErrorZh.Of(WorldMutationErrorCode.ProfileReadOnly);
                 return "";
             }
@@ -80,8 +82,14 @@ namespace DouluoDalu
         /// <summary>fail-closed 进只读（EnsureWorld 失败 / flush 失败 / 身份冲突）。</summary>
         public static void MarkFailClosedReadOnly() { s_ensureWorldFailed = true; }
 
-        /// <summary>P8-a 客机通道连续 3 次失败进只读（B5 接线调用口）。</summary>
+        /// <summary>P8-a 客机通道连续 6 次超时（自检失败）进只读（B5 接线调用口）。</summary>
         public static void MarkClientChannelReadOnly() { s_clientChannelReadOnly = true; }
+
+        /// <summary>mp-client-restrict-relax（R8）：ProfileSync 被拒软只读（周期重试，成功可自愈）。</summary>
+        public static void MarkProfileSyncReadOnly() { s_profileSyncReadOnly = true; }
+
+        /// <summary>mp-client-restrict-relax（R8）：ProfileSync 重试成功后解除软只读。</summary>
+        public static void ClearProfileSyncReadOnly() { s_profileSyncReadOnly = false; }
 
         /// <summary>退世界清场：清会话态（客机乐观副本 / 绑定键 / 标志 / 一次性闩）。</summary>
         public static void ResetOnExitWorldState()
@@ -92,6 +100,7 @@ namespace DouluoDalu
             s_ensureWorldFailed = false;
             s_flushAttempt = false;
             s_clientChannelReadOnly = false;
+            s_profileSyncReadOnly = false;
             s_readOnlyHintShown = false;
             s_degradedHintShown = false;
             s_noWriteLogged = false;

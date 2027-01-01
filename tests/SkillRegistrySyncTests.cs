@@ -499,14 +499,16 @@ namespace DouluoDalu.Tests
             Assert.Equal(SkillRegistryTickAction.RequestDefinition, session.Tick(1.0f, out request));
             Assert.Equal(1, request.ChunkIndex);
             Assert.Equal(SkillRegistryTickAction.None, session.Tick(2.0f, out request));               // 在途：不重发
-            Assert.Equal(SkillRegistryTickAction.RequestDefinition, session.Tick(6.5f, out request));  // 超时 → 续传
+            // [规格同步 · mp-client-restrict-relax R6] 超时 5→10：按常量现算（不是放宽，仍钉超时边界行为）
+            float timeoutAt = 1.0f + SkillRegistryLimits.RequestTimeoutSeconds + 0.5f;
+            Assert.Equal(SkillRegistryTickAction.RequestDefinition, session.Tick(timeoutAt, out request));  // 超时 → 续传
             Assert.Equal(1, request.ChunkIndex);
             Assert.Equal(1, session.RetryCount);
 
             byte[] chunk1 = new byte[10];
             byte[] chunk2 = new byte[5];
-            Assert.False(session.OnChunkReply("CUST_BIG", 1, 3, chunk1, 6.0f, out done));
-            Assert.True(session.OnChunkReply("CUST_BIG", 2, 3, chunk2, 6.0f, out done));
+            Assert.False(session.OnChunkReply("CUST_BIG", 1, 3, chunk1, timeoutAt + 0.1f, out done));
+            Assert.True(session.OnChunkReply("CUST_BIG", 2, 3, chunk2, timeoutAt + 0.1f, out done));
             Assert.Equal(25, done.Length);
         }
 
@@ -518,7 +520,7 @@ namespace DouluoDalu.Tests
             session.Tick(0f, out request);
             session.OnManifestReply(Manifest(Def("CUST_A")), 0.3f);
 
-            // 边界精确（闸门 G-3a）：首发 1 次 + 重试 3 次 = 第 4 次尝试仍要发；只有第 4 次超时才 Failed
+            // 边界精确（闸门 G-3a）：首发 1 次 + 重试 MaxRetriesPerItem 次（mp-client-restrict-relax R6：3→5）
             float now = 0.6f;
             Assert.Equal(SkillRegistryTickAction.RequestDefinition, session.Tick(now, out request)); // 第 1 次（首发）
             for (int retry = 1; retry <= SkillRegistryLimits.MaxRetriesPerItem; retry++)
@@ -530,7 +532,7 @@ namespace DouluoDalu.Tests
                 Assert.Equal("CUST_A", request.SkillId);                        // 重发的是同一条（不跳条）
             }
 
-            // 第 4 次超时：RetryCount 4 > 3 → 收敛 Failed，且不再发包
+            // 预算用尽后的那次超时：RetryCount MaxRetriesPerItem+1 > MaxRetriesPerItem → 收敛 Failed，且不再发包
             now += SkillRegistryLimits.RequestTimeoutSeconds + 0.1f;
             Assert.Equal(SkillRegistryTickAction.Failed, session.Tick(now, out request));
             Assert.Null(request);
@@ -671,13 +673,16 @@ namespace DouluoDalu.Tests
             Assert.Equal(1, session.RetryCount);
             Assert.Equal(SkillRegistrySyncStage.Pulling, session.Stage);
 
-            // 边界精确（闸门 G-3a）：预算 3 次重试——第 2/3 次失败仍可继续，第 4 次才收敛
-            session.OnTransportFailure(0.8f);
-            session.OnTransportFailure(0.9f);
-            Assert.Equal(SkillRegistryLimits.MaxRetriesPerItem, session.RetryCount);
-            Assert.Equal(SkillRegistrySyncStage.Pulling, session.Stage);
+            // 边界精确（闸门 G-3a）：预算 MaxRetriesPerItem 次重试（mp-client-restrict-relax R6：3→5）
+            // —— 前 N 次失败仍可继续，第 N+1 次才收敛（改为按常量计数，非手写 3 次）
+            for (int i = 2; i <= SkillRegistryLimits.MaxRetriesPerItem; i++)
+            {
+                session.OnTransportFailure(0.7f + i * 0.1f);
+                Assert.Equal(i, session.RetryCount);
+                Assert.Equal(SkillRegistrySyncStage.Pulling, session.Stage);
+            }
 
-            session.OnTransportFailure(1.0f);
+            session.OnTransportFailure(0.7f + (SkillRegistryLimits.MaxRetriesPerItem + 1) * 0.1f);
             Assert.Equal(SkillRegistryLimits.MaxRetriesPerItem + 1, session.RetryCount);
             Assert.Equal(SkillRegistrySyncStage.Failed, session.Stage);
         }

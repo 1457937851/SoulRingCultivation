@@ -841,9 +841,12 @@ namespace DouluoDalu
         public static string ShockStatusLine()
         {
             if (s_shock == null) return "shocking=False";
+            float r = s_shock.BaseSlotCap > 0f ? (float)s_shock.RingYear / s_shock.BaseSlotCap : 0f;
             return "shocking=True round=" + s_shock.CurrentRound + "/" + SoulShockRules.RoundCount
                 + " slot=" + s_shock.TargetSlot + " year=" + s_shock.RingYear
-                + " source=" + (s_shock.SourceType == SoulShockSource.GroundDrop ? "GroundDrop" : "Inventory");
+                + " source=" + (s_shock.SourceType == SoulShockSource.GroundDrop ? "GroundDrop" : "Inventory")
+                + " base=" + s_shock.BaseSlotCap.ToString("0") + " cap=" + s_shock.SlotCap.ToString("0")
+                + " r=" + r.ToString("0.###") + " perRound=" + s_shock.PerRoundDamage().ToString("0.0");
         }
 
         // 离开世界 / 回主菜单：清空会话（地面掉落若还在场则先释放占用锁，避免留下永久占用的死锁）
@@ -899,17 +902,22 @@ namespace DouluoDalu
                 return false;
             }
             int targetSlot = Mathf.Clamp(soul.RingsAbsorbed + 1, 1, SkillSlotRules.MaxSlots);
-            var session = new SoulShockSession(year, slotCap, targetSlot, affixCsv, source, Time.time);
+            // 正常槽位上限 B（R 的分母，不含体质）——slotCap 形参是有效上限 E（含体质），只做判据/展示，不得当 R 分母
+            float baseCap = DouluoPlugin.CapForSlot(targetSlot);
+            var session = new SoulShockSession(year, baseCap, slotCap, targetSlot, affixCsv, source, Time.time);
             s_shock = session;
             s_shockInvRing = invRing;
             s_shockGroundDrop = groundDrop;
             s_shockGroundPeerId = groundPeerId;
 
-            float perRound = session.PerRoundDamage(p != null ? p.GetMaxHealth() : 0f);
+            float perRound = session.PerRoundDamage();
+            float shockR = baseCap > 0f ? (float)year / baseCap : 0f;
             DouluoPlugin.Log.LogInfo("[SoulShock] start source=" + source + " year=" + year
                 + " cap=" + slotCap.ToString("0") + " slot=" + targetSlot
                 + " perRound=" + perRound.ToString("0.0") + " rounds=" + SoulShockRules.RoundCount
-                + " interval=" + SoulShockRules.IntervalSeconds + "s");
+                + " interval=" + SoulShockRules.IntervalSeconds + "s"
+                + " baseCap=" + baseCap.ToString("0") + " r=" + shockR.ToString("0.###")
+                + " hpBase=" + SoulProgression.ShockHpBaseForSlot(targetSlot).ToString("0"));
             Msg(string.Format("越级强吸！{0} 年魂环超过第 {1} 环上限 {2:0} 年 → 灵魂震荡开始：共 {3} 轮、每轮 1 秒，扛过才吸收",
                 year, targetSlot, slotCap, SoulShockRules.RoundCount));
             return true;
@@ -943,8 +951,8 @@ namespace DouluoDalu
                 {
                     // 与 vanilla Character.ApplyDamage 的免疫顺序保持一致：无敌 / 灵魂出体 / 传送中不吃震荡伤害
                     bool immune = p.InGodMode() || p.IsTeleporting();
-                    float maxHp = p.GetMaxHealth();
-                    float roundDmg = s_shock.PerRoundDamage(maxHp);
+                    float maxHp = p.GetMaxHealth();   // 仅日志/HUD 展示用（新公式每轮伤害与最大生命无关）
+                    float roundDmg = s_shock.PerRoundDamage();
                     float shielded = 0f;
                     float trueDmg = 0f;
                     float hpBefore = p.GetHealth();

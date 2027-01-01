@@ -8,7 +8,7 @@ namespace DouluoDalu.Tests
     /// <summary>
     /// 数值配置批 a1 · Core 层契约锁（spec-forge-ui-integral-2026-12-10 §19 / §20 E6/E7/E8/E10）：
     /// <para>① 额度数值 cfg resolver（基础分 / 正常年份基数 / 超限基数 / 档位权重缩放）——常量降缺省 fallback；
-    /// ② 档位权重缩放键保「R ≤ 1 ⇒ 0」结构，四档百分比与 <see cref="SoulShockRules.DamagePct"/> 同源；
+    /// ② 档位权重缩放键保「R ≤ 1 ⇒ 0」结构，四档百分比为**固定定价阶梯**（2026-12-30 起与震荡伤害 f(R) 脱钩，见 spec §8 O-1）；
     /// ③ 三套 provisional 预设 + ComparePreset 派生标签 + 批量写逐键 cfg 摊平；
     /// ④ 全局主倍率字段（≤0 回落 1.0）且**引擎不读**（不计积分）；
     /// ⑤ E6：处决计价帽随 <see cref="SkillGovernanceRules.RuntimeLimits"/>（与写门同源，防低计价洞）。</para>
@@ -138,18 +138,20 @@ namespace DouluoDalu.Tests
         }
 
         [Fact]
-        public void OverQuotaWeight_TiersContinueSoulShockLadder()
+        public void OverQuotaWeight_TiersAreFixedPricingStair_DecoupledFromShock()
         {
-            // 「续 SoulShockRules 四档派生」（spec §20 E10）：积分阶梯 × 55% 必须等于震荡四档百分比。
-            var probes = new[] { 1.2f, 1.5f, 1.8f, 2.0f };
+            // 2026-12-30（spec §8 O-1 已裁决 = 甲）：灵魂震荡改成 H(槽位)×f(R) 连续分段（SoulShockRules.DamageRatio）后，
+            // 工坊超限额外积分的四档阶梯**保持不变**（积分零变化，导出文本冻结）⇒ 不再与 SoulShock 对拍，
+            // 改为「四档阶梯常量守恒」：权重 × 55 == 13 / 21 / 31 / 55，且 R ≤ 1 ⇒ 0。
+            float[] probes = { 1.2f, 1.5f, 1.8f, 2.0f };
+            float[] expectedPct = { 13f, 21f, 31f, 55f };
             for (int i = 0; i < probes.Length; i++)
             {
-                int cap = 100;
-                int year = (int)Math.Round(probes[i] * cap);
-                float shockPct = SoulShockRules.DamagePct(year, cap) * 100f; // 13 / 21 / 31 / 55
                 float weight = SkillIntegralRates.OverQuotaWeight(probes[i]);
-                Assert.Equal(shockPct, weight * 55f, 3);
+                Assert.Equal(expectedPct[i], weight * 55f, 3);
             }
+            Assert.Equal(0f, SkillIntegralRates.OverQuotaWeight(1f), 6);
+            Assert.Equal(0f, SkillIntegralRates.OverQuotaWeight(0.99f), 6);
         }
 
         // ============================================================================================

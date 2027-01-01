@@ -50,8 +50,11 @@ namespace DouluoDalu.Tests
                 text, "public static void ApplySoulStats(ItemDrop.ItemData item, SoulState soul)"));
 
             Assert.Equal(1, CountOf(body, "BuildWeaponDamageVector("));
-            Assert.Contains("MainDamageType(src.m_damages), soul.SoulId, tierIndex, dmg,", body, StringComparison.Ordinal);
+            // Q25/§6：source 8 分量 + 工具分量整体交给 Core（原版 8 口径按比例拆分，不再只传 MainDamageType 单类型）
+            Assert.Contains("new SoulWeaponRules.DamageVector(src.m_damages.m_blunt, src.m_damages.m_slash, src.m_damages.m_pierce,", body, StringComparison.Ordinal);
+            Assert.Contains("src.m_damages.m_fire, src.m_damages.m_frost, src.m_damages.m_poison, src.m_damages.m_lightning, src.m_damages.m_spirit,", body, StringComparison.Ordinal);
             Assert.Contains("src.m_damages.m_chop, src.m_damages.m_pickaxe);", body, StringComparison.Ordinal);
+            Assert.Contains("SoulWeaponRules.BuildWeaponDamageVector(sourceVec, soul.SoulId, tierIndex, dmg);", body, StringComparison.Ordinal);
             Assert.Contains("sd.m_damages = VectorToDamageTypes(damageVec);", body, StringComparison.Ordinal);
             // 源取的是 BaseShared 出来的干净 prefab（src），不是已经被改过的 sd
             Assert.Contains("var src = BaseShared(item);", body, StringComparison.Ordinal);
@@ -100,7 +103,7 @@ namespace DouluoDalu.Tests
         {
             string core = SourceLockKit.StripComments(ReadSource("src", "Core", "SoulWeaponRules.cs"));
             string buildBody = SourceLockKit.StripComments(SourceLockKit.ExtractMethodBody(
-                core, "public static DamageVector BuildWeaponDamageVector(string detectedDamageType, string soulId, int tierIndex, float totalAmount,"));
+                core, "public static DamageVector BuildWeaponDamageVector(DamageVector sourcePrefab, string soulId, int tierIndex, float totalAmount)"));
             string withBody = SourceLockKit.StripComments(SourceLockKit.ExtractMethodBody(
                 core, "private static DamageVector WithToolComponents(DamageVector v, float chop, float pickaxe)"));
 
@@ -112,9 +115,9 @@ namespace DouluoDalu.Tests
                 Assert.DoesNotContain("Math.Max", body, StringComparison.Ordinal);
                 Assert.DoesNotContain("cap", body, StringComparison.OrdinalIgnoreCase);
             }
-            // 方案 B 的等值口径必须逐字是「源带 ⇒ 等于 totalAmount」，不是按原版比例拆（方案 A）也不是只留工具分量（方案 C）
-            Assert.Contains("float chop = sourceChop > 0f ? totalAmount : 0f;", buildBody, StringComparison.Ordinal);
-            Assert.Contains("float pickaxe = sourcePickaxe > 0f ? totalAmount : 0f;", buildBody, StringComparison.Ordinal);
+            // 工具分量：仍为「源带 ⇒ 等于 totalAmount」（S9a 方案 B，不进 8 口径比例拆分）；8 口径本身已按原版比例拆分（§6）
+            Assert.Contains("float chop = sourcePrefab.ChopValue > 0f ? totalAmount : 0f;", buildBody, StringComparison.Ordinal);
+            Assert.Contains("float pickaxe = sourcePrefab.PickaxeValue > 0f ? totalAmount : 0f;", buildBody, StringComparison.Ordinal);
 
             string writeBack = SourceLockKit.StripComments(SourceLockKit.ExtractMethodBody(
                 ReadSource("src", "SkillSystem.cs"), "private static HitData.DamageTypes VectorToDamageTypes(SoulWeaponRules.DamageVector v)"));

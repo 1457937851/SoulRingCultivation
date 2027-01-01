@@ -11,6 +11,22 @@ namespace DouluoDalu
         // 否则百万年魂环会刷出来却永远吸不了。宿主 BindRule 的默认串必须与本表逐项同源，两处同改。
         public static readonly int[] DefaultRingCaps = new int[] { 423, 764, 1760, 5000, 12000, 20000, 50000, 80000, 1500000 };
 
+        // 越级强吸（灵魂震荡）固定基准血量 H(槽位)：槽 1..9。硬编码、不做 cfg（2026-12-30 尘拍板）。
+        // 定标来源（监工原话，逐字）：2026-12-30 尘拍板：9 槽固定基准血量 H 是越级强吸的『参考体格』——
+        // 槽位越深基准越厚（180→1000），震荡伤害不再随玩家实际最大生命缩放；表值为尘手调定档
+        //（真源 .scratch/mp-shock-dynamic-cap/spec.md §1 P5），非由怪物伤害曲线推导，不做 cfg。
+        // 不随 cfg「[魂环]各槽吸收上限 / 体质魂环加成」变化；与 SoulShockRules 的分段比例 f(R) 配合使用。
+        // 与 DefaultRingCaps 同处：这是「槽位 → 基准」的第二张同名槽表，改槽数/槽序必须两张表一起改。
+        public static readonly float[] ShockHpBase = new float[] { 180f, 270f, 350f, 400f, 460f, 540f, 600f, 760f, 1000f };
+
+        // 按槽取 H（slot<1→1 / slot>9→9，钳制与 CapForSlot 同口径；越界/异常一律落到表内合法值，绝不返回 0）。
+        public static float ShockHpBaseForSlot(int slot)
+        {
+            if (slot < 1) slot = 1;
+            if (slot > 9) slot = 9;
+            return ShockHpBase[slot - 1];
+        }
+
         // 超限（越级强吸）溢出年份 → 魂力上限的出厂参数（第 2 轮定档：中偏高档；宿主同名 cfg 键的默认值与此同源）：
         //   每 1.0 溢出比例折算 90 点魂力上限（×1.25 → +22.5、×1.55 → +49.5、×2.0 → +90 满额）；
         //   单环溢出比例封顶 1.0；全部环合计封顶 270（3 个满额环）。

@@ -140,8 +140,12 @@ namespace DouluoDalu
     /// <summary>权威写限速常量与弱权威 op 判据（P9-a：Spirit/Cooldowns 本地执行 + 周期上报 + 服务器域夹取）。</summary>
     public static class WorldMutationRateLimit
     {
-        /// <summary>每发送方每窗口允许的强权威 mutation 次数（复用每目标 3 次/10 秒口径）。</summary>
-        public const int RateLimitPerWindow = 3;
+        /// <summary>
+        /// 每发送方每窗口允许的强权威 mutation 次数（mp-fix-world-mutation-sync：3 → 40）。
+        /// 取数依据：客户端最小发送间隔 StrongMinSendIntervalSeconds=0.5s ⇒ 合规客机硬上限 20 条/10 秒，
+        /// 40 = 2× 余量（吃掉客户端/房主固定窗 StartedAt 时间轴偏移）；旧 3 条/10 秒对正常玩法结构性不够。
+        /// </summary>
+        public const int RateLimitPerWindow = 40;
         /// <summary>限速窗口秒数。</summary>
         public const float RateLimitWindowSeconds = 10f;
 
@@ -279,15 +283,18 @@ namespace DouluoDalu
         /// <summary>true = 弱权威周期上报（P9-a：超时不回滚、不计连续失败）。</summary>
         public bool Weak;
         public float SentAt;
+        /// <summary>mp-fix-world-mutation-sync：该意图已被 RateLimited 退避重发过几次（0 = 首次发送）。</summary>
+        public int Retries;
     }
 
     /// <summary>
-    /// 客机挂起表（纯逻辑，零 Unity）：reqId 单调分配 / 登记 / 配对完成 / 5s 超时回收。
+    /// 客机挂起表（纯逻辑，零 Unity）：reqId 单调分配 / 登记 / 配对完成 / 超时回收。
     /// 配对纪律对齐 AdminRemotePendingTable：伪造回执（未知 reqId）不配对、不清账。
     /// </summary>
     public sealed class WorldMutationPendingTable
     {
-        public const float TimeoutSeconds = 5f;
+        /// <summary>mp-client-restrict-relax（R3）：与 WorldMutationClientRules.TimeoutSeconds 同一语义的兜底常量（5→12，防两个数打架）。</summary>
+        public const float TimeoutSeconds = WorldMutationClientRules.TimeoutSeconds;
 
         private readonly Dictionary<long, WorldMutationPendingEntry> _pending = new Dictionary<long, WorldMutationPendingEntry>();
         private long _nextRequestId;
@@ -363,14 +370,121 @@ namespace DouluoDalu
     }
 
     /// <summary>
+    /// mp-client-restrict-relax（R3 · 已拍板 Q1）：服务端 reqId 幂等备忘条目（一次强 op 的 ack 回执复印件）。
+    /// 重发的同一 reqId 命中即重发上次 ack，绝不再 Apply（at-most-once）。
+    /// </summary>
+    public sealed class WorldMutationAckMemo
+    {
+        public long ReqId;
+        public bool Ok;
+        public WorldMutationErrorCode Code;
+        public string ErrZh = "";
+        public string ProfileJson = "";
+        public string FoodJson = "";
+        public string GrowthJson = "";
+    }
+
+    /// <summary>
+    /// mp-client-restrict-relax（R3 · 已拍板 Q1 / 审察 S-1）：服务端 reqId 幂等备忘表（纯逻辑，零 Unity）。
+    /// 每 sender 一个 FIFO 桶（上限 <see cref="MaxEntriesPerSender"/>，同 reqId 覆盖不新增）；
+    /// 只记强 op（弱上报不走强串行且从不重发，记进来会挤掉待重发的强 reqId）。
+    /// 内存态，退世界随 ResetOnExitWorld 清空。
+    /// </summary>
+    public sealed class WorldMutationAckMemoTable
+    {
+        public const int MaxEntriesPerSender = 16;
+
+        private sealed class SenderBucket
+        {
+            public readonly List<long> Order = new List<long>();
+            public readonly Dictionary<long, WorldMutationAckMemo> Memos = new Dictionary<long, WorldMutationAckMemo>();
+        }
+
+        private readonly Dictionary<long, SenderBucket> _buckets = new Dictionary<long, SenderBucket>();
+
+        /// <summary>当前总备忘条数（仅查非清理）。</summary>
+        public int Count
+        {
+            get
+            {
+                int total = 0;
+                foreach (KeyValuePair<long, SenderBucket> kv in _buckets) total += kv.Value.Memos.Count;
+                return total;
+            }
+        }
+
+        /// <summary>登记一条回执备忘：同 reqId 覆盖不新增；超出每 sender 上限按 FIFO 淘汰最老。</summary>
+        public void Record(long sender, WorldMutationAckMemo memo)
+        {
+            if (memo == null) return;
+            SenderBucket bucket;
+            if (!_buckets.TryGetValue(sender, out bucket))
+            {
+                bucket = new SenderBucket();
+                _buckets[sender] = bucket;
+            }
+            if (bucket.Memos.ContainsKey(memo.ReqId))
+            {
+                bucket.Memos[memo.ReqId] = memo;
+                return;
+            }
+            while (bucket.Order.Count >= MaxEntriesPerSender)
+            {
+                long oldest = bucket.Order[0];
+                bucket.Order.RemoveAt(0);
+                bucket.Memos.Remove(oldest);
+            }
+            bucket.Order.Add(memo.ReqId);
+            bucket.Memos[memo.ReqId] = memo;
+        }
+
+        public bool TryGet(long sender, long reqId, out WorldMutationAckMemo memo)
+        {
+            memo = null;
+            SenderBucket bucket;
+            if (!_buckets.TryGetValue(sender, out bucket)) return false;
+            return bucket.Memos.TryGetValue(reqId, out memo);
+        }
+
+        public void Clear()
+        {
+            _buckets.Clear();
+        }
+    }
+
+    /// <summary>
     /// P8-a 客机失败可见与回滚判据（单源文案 + 连续失败计数 + 回滚/只读决策）。
     /// 三类失败原因分开：① 房主判定不合法（ack ok=false，带具体 errZh）② 超时（没收到回应）
-    /// ③ 通道异常（只读态；连续 3 次失败后主动进只读）。禁静默、禁模态（宿主走 Center 消息）。
+    /// ③ 通道异常（只读态；连续 6 次超时后先自检重拉 ProfileSync，自检失败才进只读）。禁静默、禁模态（宿主走 Center 消息）。
     /// </summary>
     public static class WorldMutationClientRules
     {
-        public const float TimeoutSeconds = 5f;
-        public const int MaxConsecutiveFailures = 3;
+        /// <summary>mp-client-restrict-relax（R3 · 已拍板 Q2）：强意图回执超时 5→12 秒。</summary>
+        public const float TimeoutSeconds = 12f;
+        /// <summary>mp-client-restrict-relax（R1）：连续通道超时阈值 3→6（业务拒绝不再计入）。</summary>
+        public const int MaxConsecutiveFailures = 6;
+        /// <summary>mp-client-restrict-relax（R3 · 已拍板 Q1）：同一强意图最多原 reqId 重发次数（首发 1 次 + 重发 2 次 = 共 3 次尝试）。</summary>
+        public const int MaxTimeoutRetries = 2;
+        /// <summary>mp-client-restrict-relax（R1）：进只读前的自检重拉窗口（秒）= 超时 × 2 = 24s。</summary>
+        public const float ReadOnlySelfCheckSeconds = TimeoutSeconds * 2f;
+        /// <summary>mp-client-restrict-relax（R8）：ProfileSync 被拒后周期重试间隔（秒）。</summary>
+        public const float ProfileSyncRejectedRetrySeconds = 15f;
+
+        /// <summary>mp-fix-world-mutation-sync：强意图最小发送间隔（秒）——合规客机硬上限 10/0.5 = 20 条/10 秒。</summary>
+        public const float StrongMinSendIntervalSeconds = 0.5f;
+        /// <summary>mp-fix-world-mutation-sync：RateLimited 退避重试上限次数（6 次 × 2.5 秒 = 15 秒 > 1 个 10 秒窗口）。</summary>
+        public const int MaxRateLimitRetries = 6;
+        /// <summary>mp-fix-world-mutation-sync：每次 RateLimited 退避重试的等待秒数。</summary>
+        public const float RateLimitedRetryDelaySeconds = 2.5f;
+
+        /// <summary>
+        /// mp-fix-world-mutation-sync：拒绝码是否应走「退避重试（不回滚/不弹不合法/不计只读）」。
+        /// 仅 RateLimited 且重试次数未耗尽（0..MaxRateLimitRetries-1 ⇒ defer；==MaxRateLimitRetries ⇒ 回落 HandleStrongFailure）。
+        /// </summary>
+        public static bool ShouldDeferRateLimit(WorldMutationErrorCode code, int retriesDone)
+        {
+            return code == WorldMutationErrorCode.RateLimited && retriesDone < MaxRateLimitRetries;
+        }
 
         /// <summary>审计 op 名（spec §3.6）：权威写拒绝/失败。</summary>
         public const string AuditOpMutateReject = "world_mutate_reject";
@@ -379,6 +493,10 @@ namespace DouluoDalu
 
         public const string TimeoutPromptZh = "没收到房主回应，这次操作未生效（已回滚到上次同步的状态）";
         public const string ChannelReadOnlyPromptZh = "与房主的档案通道异常，本次会话进度不会保存（请联系房主）";
+        /// <summary>mp-client-restrict-relax（R1）：连续超时触顶后先进自检重拉（不直接进只读）的一行提示。</summary>
+        public const string ChannelSelfCheckPromptZh = "和房主的连接不稳定，正在重新同步档案…";
+        /// <summary>mp-client-restrict-relax（R8）：ProfileSync 被拒后周期重试期间的提示。</summary>
+        public const string ProfileSyncRetryHintZh = "世界档案同步失败，稍后自动重试…";
 
         /// <summary>回执超时提示本地化键（spec §4.5 / §5.4，F-4）。</summary>
         public const string L10nKeyTimeout = "world_profile_timeout";
@@ -398,6 +516,12 @@ namespace DouluoDalu
         /// <summary>失败是否计入连续失败（弱权威上报不计，避免周期采样把正常会话打成只读）。</summary>
         public static bool ShouldCountFailure(bool weak) { return !weak; }
 
+        /// <summary>mp-client-restrict-relax（R1）：只有「强 op 且是超时」才计入通道失败（业务拒绝不把会话打成只读）。</summary>
+        public static bool ShouldCountChannelFailure(bool weak, bool timeout) { return !weak && timeout; }
+
+        /// <summary>mp-client-restrict-relax（R3 · 已拍板 Q1）：超时后是否还按原 reqId 重发（重发次数未用尽）。</summary>
+        public static bool ShouldResendAfterTimeout(int retriesDone) { return retriesDone < MaxTimeoutRetries; }
+
         /// <summary>房主判定不合法提示：带具体原因（不是网络问题）。</summary>
         public static string RejectPromptZh(string errZh)
         {
@@ -412,7 +536,7 @@ namespace DouluoDalu
             return "世界档案同步失败：" + detail;
         }
 
-        /// <summary>连续失败是否达到只读阈值（3 次）。</summary>
+        /// <summary>连续失败是否达到只读阈值（6 次）。</summary>
         public static bool ReachesChannelReadOnly(int consecutiveFailuresAfter)
         {
             return consecutiveFailuresAfter >= MaxConsecutiveFailures;
@@ -457,6 +581,8 @@ namespace DouluoDalu
         public int OpCode;
         public Dictionary<string, string> Param = new Dictionary<string, string>(StringComparer.Ordinal);
         public bool Weak;
+        /// <summary>mp-fix-world-mutation-sync：已被 RateLimited 退避重发过几次（0 = 首次发送）。</summary>
+        public int Retries;
     }
 
     /// <summary>
@@ -467,8 +593,21 @@ namespace DouluoDalu
     {
         public static List<WorldMutationIntent> DeriveIntents(SoulSaveData before, SoulSaveData after)
         {
+            // 2 参重载保留旧差量口径（xpGranted=0）；生产路径（OnClientCommit）走 3 参重载。
+            return DeriveIntents(before, after, 0f);
+        }
+
+        /// <summary>
+        /// mp-fix-world-mutation-sync（issue 03 方案甲）：xpGranted = 本次实发经验额（AddExp 入参）。
+        /// ≥0.5 时 OpAddExp.xpAmount 取 round(xpGranted)（不是升级/封顶后的残留 Exp 差），否则退回旧差量口径；
+        /// 钳上限 AdminPanelRules.MaxGrantXp（与服务器域 MaxXpGrant 同源）。发包判据（delta/level）不变。
+        /// </summary>
+        public static List<WorldMutationIntent> DeriveIntents(SoulSaveData before, SoulSaveData after, float xpGranted)
+        {
             var list = new List<WorldMutationIntent>();
             if (before == null || after == null) return list;
+            // bug 01 护栏：基线（权威/观测）有魂数据而 after 变为全空 ⇒ 不是玩家意图（协议无清魂 op），一律不派生。
+            if (IsBlankSoulReset(before, after)) return list;
             string bSoul = before.SoulId ?? "";
             string aSoul = after.SoulId ?? "";
             int resetOp = 0;
@@ -522,8 +661,12 @@ namespace DouluoDalu
                     float delta = after.Exp - before.Exp;
                     if (!float.IsNaN(delta) && !float.IsInfinity(delta) && (delta >= 0.5f || after.Level > before.Level))
                     {
-                        int xp = (int)Math.Round(delta, MidpointRounding.AwayFromZero);
+                        float grant = (!float.IsNaN(xpGranted) && !float.IsInfinity(xpGranted)) ? xpGranted : 0f;
+                        int xp = grant >= 0.5f
+                            ? (int)Math.Round(grant, MidpointRounding.AwayFromZero)
+                            : (int)Math.Round(delta, MidpointRounding.AwayFromZero);
                         if (xp < 1) xp = 1;
+                        if (xp > AdminPanelRules.MaxGrantXp) xp = AdminPanelRules.MaxGrantXp;
                         var p = new Dictionary<string, string>(StringComparer.Ordinal);
                         p["xpAmount"] = I(xp);
                         list.Add(NewIntent(WorldMutationOps.OpAddExp, p));
@@ -531,6 +674,32 @@ namespace DouluoDalu
                 }
             }
             return list;
+        }
+
+        /// <summary>
+        /// bug 01 护栏：基线（权威/观测）有魂数据，而 after 变成全空（SoulId 空且无环/无骨/无技）。
+        /// 协议没有任何 op 能把 SoulId 清空（DeriveIntents 的 resetOp 三分支都要求 aSoul 非空；
+        /// WorldMutationRules 无清魂 op）⇒ 这种差量不可能是玩家意图，只能是客机本地被外部清空/读源错误。
+        /// </summary>
+        public static bool IsBlankSoulReset(SoulSaveData before, SoulSaveData after)
+        {
+            if (before == null || after == null) return false;
+            bool baselineHasData = (before.SoulId ?? "").Length > 0
+                || (before.Rings != null && before.Rings.Count > 0)
+                || (before.Bones != null && before.Bones.Count > 0)
+                || (before.Skills != null && before.Skills.Count > 0);
+            if (!baselineHasData) return false;
+            bool afterBlank = (after.SoulId ?? "").Length == 0
+                && (after.Rings == null || after.Rings.Count == 0)
+                && (after.Bones == null || after.Bones.Count == 0)
+                && (after.Skills == null || after.Skills.Count == 0);
+            return afterBlank;
+        }
+
+        /// <summary>bug 01 护栏：客机本地无魂而权威基线有魂 ⇒ 本次弱上报（Spirit/Cooldowns）不得发出。</summary>
+        public static bool ShouldSuppressWeakReport(string localSoulId, string authoritativeSoulId)
+        {
+            return string.IsNullOrEmpty(localSoulId) && !string.IsNullOrEmpty(authoritativeSoulId);
         }
 
         private static WorldMutationIntent NewIntent(int opCode, Dictionary<string, string> param)
@@ -804,6 +973,90 @@ namespace DouluoDalu
                 p["skillId"] = kv.Key;
                 list.Add(NewIntent(WorldMutationOps.OpTuneReset, p));
             }
+        }
+    }
+
+    /// <summary>
+    /// mp-fix-world-mutation-sync：强意图队列合并规则（纯函数）。
+    /// · OpSetMastery / OpSetPresentationOverlay / OpSetActiveFoods：param 是绝对值 ⇒ 后者覆盖前者；
+    /// · OpAddExp：xpAmount 相加（封顶 AdminPanelRules.MaxGrantXp）；
+    /// · 其它 op、或 Weak 不一致：不合并（调用方按 FIFO 追加，保因果序）。
+    /// </summary>
+    public static class WorldMutationMergeRules
+    {
+        public static bool TryMerge(WorldMutationIntent existing, WorldMutationIntent incoming)
+        {
+            if (existing == null || incoming == null) return false;
+            if (existing.Weak != incoming.Weak) return false;
+            if (existing.OpCode != incoming.OpCode) return false;
+            if (incoming.Param == null) return false;
+            switch (existing.OpCode)
+            {
+                case WorldMutationOps.OpSetMastery:
+                case WorldMutationOps.OpSetPresentationOverlay:
+                case WorldMutationOps.OpSetActiveFoods:
+                    existing.Param = new Dictionary<string, string>(incoming.Param, StringComparer.Ordinal);
+                    return true;
+                case WorldMutationOps.OpAddExp:
+                {
+                    if (existing.Param == null) return false;
+                    string sa, sb;
+                    if (!existing.Param.TryGetValue("xpAmount", out sa) || !incoming.Param.TryGetValue("xpAmount", out sb)) return false;
+                    int a, b;
+                    if (!int.TryParse(sa, NumberStyles.Integer, CultureInfo.InvariantCulture, out a)) return false;
+                    if (!int.TryParse(sb, NumberStyles.Integer, CultureInfo.InvariantCulture, out b)) return false;
+                    long sum = (long)a + (long)b;
+                    if (sum > AdminPanelRules.MaxGrantXp) sum = AdminPanelRules.MaxGrantXp;
+                    if (sum < 0L) sum = 0L;
+                    var p = new Dictionary<string, string>(existing.Param, StringComparer.Ordinal);
+                    p["xpAmount"] = ((int)sum).ToString(CultureInfo.InvariantCulture);
+                    existing.Param = p;
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// mp-fix-world-mutation-sync：强意图队列（替代 Queue&lt;WorldMutationIntent&gt;；方法名保 Enqueue/Dequeue/Count/Clear，
+    /// 另加 PushFront 供 RateLimited 退避重发插回队首）。Enqueue 时与队尾同类合并（TryMerge）；
+    /// PushFront/Dequeue 不改语义（退避重发是同一意图，不参与合并）。
+    /// </summary>
+    public sealed class WorldMutationStrongQueue
+    {
+        private readonly List<WorldMutationIntent> _items = new List<WorldMutationIntent>();
+
+        public int Count { get { return _items.Count; } }
+
+        public void Enqueue(WorldMutationIntent intent)
+        {
+            if (intent == null) return;
+            if (_items.Count > 0)
+            {
+                WorldMutationIntent tail = _items[_items.Count - 1];
+                if (WorldMutationMergeRules.TryMerge(tail, intent)) return;
+            }
+            _items.Add(intent);
+        }
+
+        public void PushFront(WorldMutationIntent intent)
+        {
+            if (intent == null) return;
+            _items.Insert(0, intent);
+        }
+
+        public WorldMutationIntent Dequeue()
+        {
+            if (_items.Count == 0) return null;
+            WorldMutationIntent head = _items[0];
+            _items.RemoveAt(0);
+            return head;
+        }
+
+        public void Clear()
+        {
+            _items.Clear();
         }
     }
 
